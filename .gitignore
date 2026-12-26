@@ -1,0 +1,10 @@
+# données et modèles (trop lourds)
+data/
+lake/
+mlruns/
+# secrets
+.env
+# Python
+__pycache__/
+.venv/
+.ipynb_checkpoints/
