@@ -39,5 +39,46 @@ services:
     depends_on:
       kafka: { condition: service_healthy }
 
+  # Base de l'aéroport (fictive)
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: aeroport
+      MYSQL_USER: debezium
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_RANDOM_ROOT_PASSWORD: 1
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./cdc/tables.sql:/docker-entrypoint-initdb.d/tables.sql
+
+  # Debezium : envoie chaque changement de MySQL dans Kafka
+  debezium:
+    image: quay.io/debezium/connect:3.7.1.Final
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: flighteta
+      CONFIG_STORAGE_TOPIC: connect.configs
+      OFFSET_STORAGE_TOPIC: connect.offsets
+      STATUS_STORAGE_TOPIC: connect.statuts
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      HEAP_OPTS: -Xmx512m
+
+  # Donne sa configuration à Debezium, puis s'arrête
+  debezium-config:
+    image: quay.io/debezium/connect:3.7.1.Final
+    depends_on: [debezium, mysql]
+    volumes: ["./cdc/connecteur.json:/connecteur.json"]
+    entrypoint: >
+      curl -sS -o /dev/null --fail --retry 40 --retry-delay 3 --retry-all-errors
+      -X PUT -H "Content-Type: application/json" -d @/connecteur.json
+      http://debezium:8083/connectors/aeroport/config
+
 volumes:
+  mysql_data:
   kafka_data:
