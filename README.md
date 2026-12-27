@@ -6,7 +6,7 @@ Projet Processus Décisionnel en Big Data, par Othmane TOUITAT KABBAJ, Abderrahm
 
 ## Lancer le projet
 
-Prérequis : Docker Desktop démarré.
+Prérequis : Docker Desktop démarré. La première fois, copier `.env.example` en `.env` et y choisir un mot de passe.
 
 ```
 docker compose up -d
@@ -15,8 +15,7 @@ docker compose up -d
 | Service | Adresse |
 |---|---|
 | Kafka UI | http://localhost:8090 |
-| Kafka (depuis le PC) | `127.0.0.1:9094` |
-| Kafka (depuis un conteneur) | `kafka:9092` |
+| Kafka (entre conteneurs) | `kafka:9092` |
 
 ### Avions en direct
 
@@ -30,13 +29,23 @@ Une requête toutes les 10 secondes. adsb.lol autorise 500 requêtes par jour sa
 
 Données : [adsb.lol](https://www.adsb.lol), licence [ODbL 1.0](https://opendatacommons.org/licenses/odbl/summary/). Les avions privés et militaires sont écartés avant stockage.
 
+### Base de l'aéroport (CDC)
+
+Agents et affectations **fictifs**. Chaque changement arrive dans Kafka (`cdc.aeroport.*`) grâce à Debezium. Le nom, l'email et le téléphone des agents ne quittent jamais MySQL.
+
+Ouvrir la base :
+
+```
+docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
+```
+
 Arrêter sans perdre les données : `docker compose down`
 
 ## Avancement
 
 - [x] 1. Base du projet et Kafka
 - [x] 2. Avions en direct
-- [ ] 3. CDC avec MySQL et Debezium
+- [x] 3. CDC avec MySQL et Debezium
 - [ ] 4. Bronze et Silver (Delta Lake)
 - [ ] 5. Qualité (Great Expectations)
 - [ ] 6. Gold, cube Spark SQL et rejeu
