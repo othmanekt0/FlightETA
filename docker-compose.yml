@@ -1,69 +1,43 @@
 name: flighteta
 
 services:
-  # Kafka : le journal qui reçoit tous les événements (mode KRaft, sans ZooKeeper)
+  # Kafka : la boîte aux lettres qui reçoit tous les messages
   kafka:
     image: apache/kafka:4.3.2
-    ports: ["127.0.0.1:9094:9094"]      # accès depuis le PC
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENERS: INTERNE://:9092,CONTROLLER://:9093,PC://:9094
-      # kafka:9092 pour les conteneurs, 127.0.0.1:9094 pour le PC
-      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:9092,PC://127.0.0.1:9094
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,CONTROLLER:PLAINTEXT,PC:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
-      KAFKA_LOG_DIRS: /var/lib/kafka/data
-      # un seul broker en local : une seule copie des données
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168      # 7 jours, pour le rejeu (Kappa)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx512m
     volumes: ["kafka_data:/var/lib/kafka/data"]
-    mem_limit: 1g
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list"]
+      test: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
       interval: 10s
-      timeout: 10s
-      retries: 12
 
-  # Crée le topic des avions puis s'arrête
-  kafka-init:
-    image: apache/kafka:4.3.2
-    depends_on:
-      kafka: { condition: service_healthy }
-    # rétention de 7 jours : c'est elle qui permet le rejeu (architecture Kappa)
-    command: >
-      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
-      --create --if-not-exists --topic avions.positions
-      --partitions 3 --replication-factor 1 --config retention.ms=604800000
-
-  # Interface web : http://localhost:8090
+  # Page web pour voir Kafka : http://localhost:8090
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.1
     ports: ["127.0.0.1:8090:8080"]
-    depends_on:
-      kafka: { condition: service_healthy }
     environment:
       KAFKA_CLUSTERS_0_NAME: flighteta
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
       JAVA_OPTS: -Xmx256m
-    mem_limit: 512m
 
-  # Avions en direct : adsb.lol -> Kafka. Lancé à la demande (500 requêtes par jour) :
-  #   docker compose up -d --build avions
+  # Avions en direct, lancé à la demande : docker compose up -d --build avions
   avions:
     build: ./ingestion
     profiles: ["direct"]
+    init: true                # arrêt immédiat avec "docker compose stop"
+    restart: on-failure:5     # relance si Internet coupe
     depends_on:
-      kafka-init: { condition: service_completed_successfully }
-    environment:
-      KAFKA: kafka:9092
-      INTERVALLE_S: 10
-    mem_limit: 128m
+      kafka: { condition: service_healthy }
 
 volumes:
   kafka_data:
