@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlightETA : le voyage du vol AFR78UC</title>
+<style>
+  * { box-sizing: border-box } html, body { margin: 0; height: 100%; overflow: hidden; background: #070d18 }
+  #scene { width: 1600px; height: 900px; position: absolute; left: 50%; top: 50%; transform-origin: 0 0; background: #0b1220; color: #e8eef9; font: 21px/1.45 "Segoe UI", system-ui, sans-serif; overflow: hidden }
+  /* Le parcours, en haut */
+  #parcours { position: absolute; left: 60px; right: 60px; top: 26px; height: 76px }
+  #ligne { position: absolute; left: 40px; right: 40px; top: 22px; height: 4px; background: #22314e; border-radius: 2px }
+  .arret { position: absolute; top: 14px; width: 120px; margin-left: -60px; text-align: center; font-size: 16px; color: #8ea3c7; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit }
+  .arret i { display: block; width: 20px; height: 20px; border-radius: 50%; background: #22314e; margin: 0 auto 8px; border: 3px solid #0b1220 }
+  .arret.fait i { background: #3ddc84 } .arret.ici { color: #fff; font-weight: 600 } .arret.ici i { background: #ffb02e }
+  #avion { position: absolute; top: -10px; margin-left: -19px; font-size: 34px; line-height: 1; color: #ffb02e }
+  /* Le contenu */
+  #contenu { position: absolute; left: 60px; right: 60px; top: 122px; bottom: 74px; display: grid; grid-template-columns: 640px 1fr; gap: 20px 40px; grid-template-rows: auto 1fr auto }
+  #contenu.large { grid-template-columns: 1fr }
+  h1 { font-size: 40px; line-height: 1.15; margin: 0; grid-column: 1 / -1 } h1 small { color: #ffb02e; font-size: 22px; display: block; font-weight: 600 }
+  #texte { font-size: 23px } #texte p { margin: 0 0 14px } b { color: #fff } em { color: #ffb02e; font-style: normal; font-weight: 600 }
+  pre { margin: 0; font: 17.5px/1.55 Consolas, "Cascadia Mono", monospace; background: #0f1a2e; border: 1px solid #22314e; border-radius: 12px; padding: 14px 18px; white-space: pre-wrap }
+  .fichier { font-size: 16px; color: #8ea3c7; margin: 0 0 6px } .fichier::before { content: "Code : " }
+  .l { display: block; border-radius: 5px; padding: 0 6px; margin: 0 -6px } .l.h { animation: surligne .6s both } @keyframes surligne { to { background: #5a3d00; color: #fff } }
+  .com { color: #7f94b8 }
+  table { border-collapse: collapse; font-size: 20px; width: 100%; font-variant-numeric: tabular-nums } th { text-align: left; color: #8ea3c7; font-weight: 500 } th, td { padding: 7px 12px; border-bottom: 1px solid #22314e }
+  .carte { background: #131e33; border: 1px solid #22314e; border-radius: 14px; padding: 14px 20px } .titre { color: #8ea3c7; font-size: 17px; margin-bottom: 4px }
+  .rang { display: flex; gap: 18px } .rang > * { flex: 1 } .pile { display: flex; flex-direction: column; gap: 14px }
+  .gros { font-size: 58px; font-weight: 700; line-height: 1.1 } .vert { color: #3ddc84 } .rouge { color: #ff7d7d } .or { color: #ffb02e } .gris { color: #8ea3c7 } .barre { text-decoration: line-through; color: #ff7d7d }
+  /* Les technologies, en bas */
+  #techno { grid-column: 1 / -1; display: grid; grid-template-columns: 200px 1fr 1fr 1fr; gap: 24px; align-items: start; background: #10213b; border-radius: 14px; padding: 14px 22px; font-size: 18.5px; line-height: 1.38 }
+  #techno strong { font-size: 25px; color: #7fb0ff; line-height: 1.2 } #techno span { display: block; color: #8ea3c7; font-size: 15.5px }
+  .a { animation: monte .6s both cubic-bezier(.2,.7,.3,1) } @keyframes monte { from { opacity: 0; transform: translateY(22px) } }
+  .g { animation: glisse 1s both cubic-bezier(.3,.7,.3,1) } @keyframes glisse { from { opacity: 0; transform: translateX(-260px) } }
+  .pousse { transform-origin: left; animation: pousse 1.1s both cubic-bezier(.2,.7,.3,1) } @keyframes pousse { from { transform: scaleX(0) } }
+  .jauge { height: 34px; border-radius: 6px; margin: 4px 0 12px }
+  /* Les commandes */
+  #commandes { position: absolute; left: 60px; right: 60px; bottom: 18px; display: flex; gap: 10px; align-items: center; color: #8ea3c7; font-size: 16px }
+  #commandes button { background: #1b2942; color: #e8eef9; border: 1px solid #35496e; border-radius: 8px; padding: 7px 16px; font: 600 16px inherit; font-family: inherit; cursor: pointer }
+  #commandes button:hover { background: #26395c } button:focus-visible { outline: 3px solid #7fb0ff } #sous { flex: 1 }
+  .film #commandes button, .film #page { display: none }
+  @media (prefers-reduced-motion: reduce) { .a, .g, .pousse, .l.h { animation-duration: .01s !important; animation-delay: 0s !important } }
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="parcours"><div id="ligne"></div><div id="avion">✈</div></div>
+  <div id="contenu"></div>
+  <div id="commandes"><button id="avant">← Précédent</button><button id="apres">Suivant →</button><button id="lire">▶ Lecture avec voix</button><button id="revoir">↻ Revoir l'animation</button><span id="sous"></span><span id="page"></span></div>
+</div>
+<script src="scenes.js"></script>
+<script>
+const $ = id => document.getElementById(id), ARRETS = ["Le ciel", "Kafka", "MySQL + CDC", "Bronze", "Qualité", "Silver", "Modèle", "Gold", "Écrans"];
+const x = n => 40 + n * (1480 - 80) / (ARRETS.length - 1);
+let i = 0, lecture = false;
+
+ARRETS.forEach((nom, n) => { const b = document.createElement("button"); b.className = "arret"; b.style.left = x(n) + "px"; b.innerHTML = "<i></i>" + nom;
+  b.onclick = () => aller(SCENES.findIndex(s => s.arret === n)); $("parcours").append(b); });
+
+function aller(n, retour) {
+  if (n < 0 || n >= SCENES.length) return;
+  const avant = SCENES[i].arret; i = n;
+  const s = SCENES[i], c = $("contenu");
+  c.className = s.code || s.scene && s.texte ? "" : "large";
+  c.innerHTML = `<h1 class="a">${s.sur ? `<small>${s.sur}</small>` : ""}${s.titre}</h1>` +
+    (s.code || s.texte ? `<div id="texte" class="pile"><div class="a" style="--d:.3">${s.texte ?? ""}</div>${s.code ? `<div class="a" style="--d:.8"><p class="fichier">${s.fichier}</p><pre>${colorer(s)}</pre></div>` : ""}</div>` : "") +
+    `<div class="pile">${s.scene ?? ""}</div>` +
+    (s.techno ? `<div id="techno" class="a" style="--d:1.2"><strong>${s.techno[0]}</strong>${["Comment ça marche", "Son rôle ici", "Ce que ça apporte"].map((t, k) => `<div><span>${t}</span>${s.techno[k + 1]}</div>`).join("")}</div>` : "");
+  c.querySelectorAll("[style*='--d']").forEach(e => e.style.animationDelay = e.style.getPropertyValue("--d") + "s");
+  document.querySelectorAll(".arret").forEach((b, k) => b.className = "arret" + (k < s.arret ? " fait" : k === s.arret ? " ici" : ""));
+  $("avion").getAnimations().forEach(a => a.cancel());
+  $("avion").style.left = x(s.arret) + "px";
+  if (avant !== s.arret) $("avion").animate([{ left: x(retour ? s.arret : avant) + "px" }, { left: x(s.arret) + "px" }], { duration: 1100, easing: "ease-in-out", fill: "backwards" });
+  $("page").textContent = `${i + 1} / ${SCENES.length}`; $("sous").textContent = "";
+  if (lecture) parler();
+}
+const proteger = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const colorer = s => s.code.map((l, k) => { const n = (s.montrer ?? []).indexOf(k), t = proteger(l).replace(/(#.*|-- .*)$/, '<span class="com">$1</span>');
+  return `<span class="l${n >= 0 ? " h" : ""}"${n >= 0 ? ` style="--d:${2 + n * 1.6}"` : ""}>${t || " "}</span>`; }).join("");
+
+// La voix du navigateur lit le texte, puis passe à la suite
+function parler() {
+  speechSynthesis.cancel(); const n = i, v = new SpeechSynthesisUtterance(SCENES[i].voix);
+  v.lang = "fr-FR"; v.voice = speechSynthesis.getVoices().find(z => z.lang.startsWith("fr")) ?? null;
+  v.onend = () => { if (lecture && n === i) i + 1 < SCENES.length ? setTimeout(() => lecture && n === i && aller(i + 1), 700) : basculer(); };
+  speechSynthesis.speak(v);
+}
+function basculer() { lecture = !lecture; $("lire").textContent = lecture ? "⏸ Pause" : "▶ Lecture avec voix"; lecture ? aller(i) : speechSynthesis.cancel(); }
+$("avant").onclick = () => aller(i - 1); $("apres").onclick = () => aller(i + 1); $("revoir").onclick = () => aller(i); $("lire").onclick = basculer;
+addEventListener("keydown", e => { if (["ArrowRight", "PageDown"].includes(e.key)) aller(i + 1); if (["ArrowLeft", "PageUp"].includes(e.key)) aller(i - 1); });
+const taille = () => { const k = Math.min(innerWidth / 1600, innerHeight / 900); $("scene").style.transform = `scale(${k}) translate(-50%, -50%)`; };
+addEventListener("resize", taille); taille(); aller(Math.max(0, (parseInt(location.hash.slice(1)) || 1) - 1));
+</script>
+</body>
+</html>

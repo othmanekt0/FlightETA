@@ -24,7 +24,12 @@ else:
     bronze = spark.read.format("delta").load("/lake/bronze").select("topic", "partition", "offset")
     (spark.read.format("delta").load("/lake/quarantaine").join(bronze, ["topic", "partition", "offset"], "left_semi")
         .write.format("delta").mode("overwrite").save("/lake/quarantaine"))
-    for table in ("bronze", "quarantaine", "silver/positions", "silver/agents", "silver/affectations", "gold/predictions", "gold/approches"):
-        spark.sql(f"VACUUM delta.`/lake/{table}`")  # les anciennes versions disparaissent après 7 jours
+    # Une fois par jour : regrouper les petits fichiers, et effacer les anciennes versions de plus de 7 jours
+    if spark.sql("DESCRIBE HISTORY delta.`/lake/bronze`").where(
+            "operation = 'VACUUM END' AND timestamp > current_timestamp() - INTERVAL 1 DAY").isEmpty():
+        for table in ("silver/positions", "silver/agents", "silver/affectations", "quarantaine", "gold/predictions", "gold/approches", "bronze"):
+            if table in ("bronze", "gold/predictions"):  # les seules où le direct ajoute sans modifier : aucun conflit
+                spark.sql(f"OPTIMIZE delta.`/lake/{table}`")
+            spark.sql(f"VACUUM delta.`/lake/{table}`")
     sql.execute("DELETE FROM positions WHERE position_a < now() - INTERVAL 30 DAY")
     print("Conservation appliquée : 30 jours")

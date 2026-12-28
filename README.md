@@ -2,89 +2,133 @@
 
 **Prédire en direct dans combien de minutes les avions vont atterrir à Paris-CDG.**
 
+Sur deux jours de vols jamais vus, le modèle se trompe en moyenne de **1,02 minute**, contre 4,90 pour le calcul simple « distance ÷ vitesse ».
+
+![Le site 3D](presentation/site.jpg)
+
 Projet Processus Décisionnel en Big Data, par Othmane TOUITAT KABBAJ, Abderrahmane NAHHAL et Mohammed BARRA.
 
-## Lancer le projet
+## Comment ça marche
 
-Prérequis : Docker Desktop démarré. La première fois, copier `.env.example` en `.env` et y choisir un mot de passe.
+![Architecture](docs/architecture.png)
 
-```
-docker compose up -d
-```
+1. `avions.py` demande les avions autour de CDG et les envoie dans **Kafka**. **Debezium** y envoie aussi chaque changement du planning (portes et agents, **fictifs**).
+2. **Spark** copie tout dans **Bronze**, contrôle les lignes avec **Great Expectations**, et les nettoie dans **Silver** (Delta Lake).
+3. Un modèle **MLlib**, suivi par **MLflow**, prédit les minutes avant l'atterrissage.
+4. **Airflow** calcule **Gold** (atterrissages, cube, évaluation) chaque heure, le contrôle et applique le RGPD.
+5. **Superset**, **Grafana** et un site **3D** affichent le résultat.
 
-| Service | Adresse |
-|---|---|
-| Kafka UI | http://localhost:8090 |
-| Kafka (entre conteneurs) | `kafka:9092` |
+Pour tout comprendre en suivant un vrai vol : ouvrir `presentation/index.html` dans un navigateur (flèches du clavier pour avancer), ou regarder `presentation/FlightETA_video.mp4`.
 
-### Avions en direct
+## Installer (une seule fois)
 
-```
-docker compose up -d --build avions
-docker compose logs -f avions
-docker compose stop avions
-```
+Prérequis : Docker Desktop avec 8 Go de mémoire, et environ 40 Go libres sur le disque.
 
-Une requête toutes les 10 secondes. adsb.lol autorise 500 requêtes par jour sans clé, soit environ 80 minutes de direct : à lancer seulement quand on en a besoin.
-
-Données : [adsb.lol](https://www.adsb.lol), licence [ODbL 1.0](https://opendatacommons.org/licenses/odbl/summary/). Les avions privés et militaires sont écartés avant stockage.
-
-### Base de l'aéroport (CDC)
-
-Agents et affectations **fictifs**. Chaque changement arrive dans Kafka (`cdc.aeroport.*`) grâce à Debezium. Le nom, l'email et le téléphone des agents ne quittent jamais MySQL.
-
-Ouvrir la base :
+1. Copier `.env.example` en `.env` et y choisir les mots de passe.
+2. Télécharger l'historique et entraîner le modèle. Les 6 jours représentent environ 20 Go à télécharger ; seuls 120 Mo sont gardés.
 
 ```
-docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
-```
-
-### Planning simulé
-
-`docker compose up -d planning` donne une porte et un agent fictifs à chaque avion en approche.
-
-### Modèle (à faire avant de lancer Spark la première fois)
-
-```
-docker compose up -d mlflow
-docker compose run --rm --no-deps avions python historique.py 2026.12.27
+docker compose up -d --build mlflow
+docker compose run --rm --no-deps avions sh -c "for j in 2026.11.04 2026.11.12 2026.11.25 2026.12.25 2026.12.26 2026.12.27; do python historique.py $j; done"
 docker compose run --rm spark /opt/spark/bin/spark-submit /app/entrainement.py
 ```
 
-La deuxième commande lit une journée d'historique (2 à 4 Go). Jours utilisés : 2026.11.04, 2026.11.12, 2026.11.25, 2026.12.25, 2026.12.26, 2026.12.27.
-Essais et modèles dans MLflow : http://localhost:8091
+Dans Git Bash ou Linux, mettre des guillemets simples à la place des doubles dans la deuxième commande.
 
-### Bronze et Silver (Spark, Delta Lake)
-
-```
-docker compose up -d --build spark
-docker compose stop spark
-```
-
-Bronze est la copie brute de Kafka, Silver contient les données propres. Les tables sont dans le volume Docker `lake`.
-
-Avant Silver, Great Expectations contrôle chaque ligne (règles dans `spark/qualite.py`). Les lignes fausses vont dans la table `quarantaine`, avec la règle non respectée.
-
-### Gold
+## Lancer
 
 ```
-docker compose run --rm spark /opt/spark/bin/spark-submit /app/gold.py
+docker compose --profile direct up -d --build
 ```
 
-Calcule les tables Gold : `atterrissages`, `approches` (prédictions + planning), `cube_atterrissages` et `evaluation` (prédit / réel).
+Attendre environ 3 minutes. Le tableau de bord Superset apparaît après le premier calcul de Gold.
 
-Arrêter sans perdre les données : `docker compose down`
+| Page | Adresse |
+|---|---|
+| Site 3D et catalogue de données | http://localhost:8095 |
+| Superset (compte `admin`, mot de passe dans `.env`) | http://localhost:8093 |
+| Grafana | http://localhost:8094 |
+| Airflow | http://localhost:8092 |
+| MLflow | http://localhost:8091 |
+| Kafka UI | http://localhost:8090 |
 
-## Avancement
+adsb.lol autorise 500 appels par jour, soit **environ 80 minutes de direct**. Couper le direct dès qu'il ne sert plus :
 
-- [x] 1. Base du projet et Kafka
-- [x] 2. Avions en direct
-- [x] 3. CDC avec MySQL et Debezium
-- [x] 4. Bronze et Silver (Delta Lake)
-- [x] 5. Qualité (Great Expectations)
-- [x] 6. Gold, cube Spark SQL et rejeu
-- [x] 7. Machine Learning (MLlib, MLflow)
-- [ ] 8. Orchestration (Airflow)
-- [ ] 9. Visualisation (Superset, Grafana, site 3D)
-- [ ] 10. RGPD et livrables
-- [ ] 11. Présentation interactive animée et vidéo : le parcours d'un événement, étape par étape
+```
+docker compose stop avions planning
+```
+
+Tout arrêter sans perdre les données :
+
+```
+docker compose --profile direct down
+```
+
+## Pour la démonstration
+
+Changer une porte et la suivre dans Kafka UI (topic `cdc.aeroport.affectations`) :
+
+```
+docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
+UPDATE affectations SET porte = 'F31' WHERE vol = 'AFR23M';
+```
+
+Calculer Gold sans attendre l'heure suivante :
+
+```
+docker compose exec airflow airflow dags trigger flighteta
+```
+
+Rejeu Kappa : relire tout Kafka avec une nouvelle règle, dans un autre dossier, sans toucher à la production :
+
+```
+docker compose run --rm --no-deps -e LAC=/lake/rejeu -e DISTANCE_MAX=100 spark /opt/spark/bin/spark-submit /app/bronze_silver.py
+```
+
+Le rejeu est long (15 à 45 minutes selon la charge du PC) : le lancer avant la démonstration, avec `docker compose stop spark airflow` pour libérer la mémoire. Pour refaire un rejeu, effacer d'abord le précédent :
+
+```
+docker compose run --rm --no-deps spark rm -rf /lake/rejeu
+```
+
+Droit à l'effacement : supprimer l'agent et ses affectations dans MySQL, attendre une minute, puis (ici pour l'agent 3) :
+
+```
+docker compose exec spark /opt/spark/bin/spark-submit /app/rgpd.py 3
+```
+
+## Tester
+
+Toute la plateforme doit être lancée. Le test dure 10 à 15 minutes et utilise une cinquantaine d'appels à l'API :
+
+```
+python tests/e2e.py
+```
+
+## Les dossiers
+
+| Dossier | Contenu |
+|---|---|
+| `ingestion/` | Avions en direct, historique, planning simulé |
+| `cdc/` | Tables MySQL et configuration de Debezium |
+| `spark/` | Bronze, Silver, Gold, qualité, modèle, RGPD, catalogue |
+| `dags/` | DAG Airflow |
+| `superset/`, `grafana/`, `site/` | Les écrans |
+| `presentation/` | Présentation interactive et vidéo |
+| `livrables/` | Rapport, diapositives, fiche de contribution |
+
+## Répartition
+
+| Membre | Rôle | Dossiers |
+|---|---|---|
+| Othmane TOUITAT KABBAJ | Ingestion, lakehouse et qualité | `ingestion/avions.py`, `ingestion/planning.py`, `cdc/`, `spark/bronze_silver.py`, `spark/qualite.py` |
+| Abderrahmane NAHHAL | Analytics et Machine Learning | `ingestion/historique.py`, `spark/regles.py`, `spark/gold.py`, `spark/entrainement.py`, `spark/prediction.py` |
+| Mohammed BARRA | Orchestration, visualisation et gouvernance | `dags/`, `superset/`, `grafana/`, `site/`, `spark/controle.py`, `spark/rgpd.py`, `spark/catalogue.py`, `tests/` |
+
+## Limites
+
+- L'heure d'atterrissage est estimée, à environ une minute près.
+- La destination est inconnue : un avion en approche peut aller à Orly.
+- Le planning est fictif.
+
+Données de vol : [adsb.lol](https://www.adsb.lol), licence [ODbL 1.0](https://opendatacommons.org/licenses/odbl/summary/). Fond de carte : © OpenStreetMap. Modèle 3D : CesiumJS (Apache 2.0).

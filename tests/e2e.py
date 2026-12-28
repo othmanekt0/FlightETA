@@ -70,6 +70,7 @@ r = spark(f'''{{
     "nom": t("bronze").where("valeur LIKE '%Secret%' OR valeur LIKE '%secret-e2e%' OR valeur LIKE '%0699999999%'").count(),
     "doublons": t("silver/positions").groupBy("hex", "position_a").count().where("count > 1").count(),
     "doublons_bronze": t("bronze").groupBy("topic", "partition", "offset").count().where("count > 1").count()}}''')
+docker("stop", "avions", "planning")  # assez de données : on économise le quota de l'API
 verifier("Silver garde seulement la dernière porte", r["silver"] == ["B99"], r["silver"])
 verifier("L'agent est dans Silver", r["agent"] == 1)
 verifier("Le statut faux est en quarantaine", r["quarantaine"] == ["statut : expect_column_values_to_be_in_set"], r["quarantaine"])
@@ -93,7 +94,6 @@ cle = {"Authorization": "Bearer " + web("http://localhost:8092/auth/token")["acc
 etat = attendre(lambda: (e := web(passage, **cle)["state"]) in ("success", "failed") and e, 1200)
 taches = {x["task_id"]: x["state"] for x in web(passage + "/taskInstances", **cle)["task_instances"]}
 verifier("DAG terminé", etat == "success", taches)
-docker("stop", "avions", "planning")
 
 print("6. Ce que voit l'utilisateur")
 seances = web("http://localhost:8095/api/sessions")

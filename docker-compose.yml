@@ -102,6 +102,7 @@ services:
       kafka: { condition: service_healthy }
       mlflow: { condition: service_healthy }
     command: /opt/spark/bin/spark-submit /app/bronze_silver.py
+    restart: on-failure       # reprend où il en était, grâce aux checkpoints
     environment:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
