@@ -39,6 +39,10 @@ Ouvrir la base :
 docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
 ```
 
+### Planning simulé
+
+`docker compose up -d planning` donne une porte et un agent fictifs à chaque avion en approche.
+
 ### Bronze et Silver (Spark, Delta Lake)
 
 ```
@@ -46,9 +50,17 @@ docker compose up -d --build spark
 docker compose stop spark
 ```
 
-Bronze est la copie brute de Kafka, Silver contient les données propres. Les tables sont dans `lake/`.
+Bronze est la copie brute de Kafka, Silver contient les données propres. Les tables sont dans le volume Docker `lake`.
 
-Avant Silver, Great Expectations contrôle chaque ligne (règles dans `spark/qualite.py`). Les lignes fausses vont dans la table `lake/quarantaine`, avec la règle non respectée.
+Avant Silver, Great Expectations contrôle chaque ligne (règles dans `spark/qualite.py`). Les lignes fausses vont dans la table `quarantaine`, avec la règle non respectée.
+
+### Gold
+
+```
+docker compose run --rm spark /opt/spark/bin/spark-submit /app/gold.py
+```
+
+Calcule les tables Gold : `atterrissages`, `approches` (avions + planning) et `cube_atterrissages`.
 
 Arrêter sans perdre les données : `docker compose down`
 
@@ -59,8 +71,9 @@ Arrêter sans perdre les données : `docker compose down`
 - [x] 3. CDC avec MySQL et Debezium
 - [x] 4. Bronze et Silver (Delta Lake)
 - [x] 5. Qualité (Great Expectations)
-- [ ] 6. Gold, cube Spark SQL et rejeu
+- [x] 6. Gold, cube Spark SQL et rejeu
 - [ ] 7. Machine Learning (MLlib, MLflow)
 - [ ] 8. Orchestration (Airflow)
 - [ ] 9. Visualisation (Superset, Grafana, site 3D)
 - [ ] 10. RGPD et livrables
+- [ ] 11. Présentation interactive animée et vidéo : le parcours d'un événement, étape par étape

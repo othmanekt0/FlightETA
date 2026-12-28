@@ -18,7 +18,7 @@ services:
       KAFKA_HEAP_OPTS: -Xmx512m
     volumes: ["kafka_data:/var/lib/kafka/data"]
     healthcheck:
-      test: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+      test: ["CMD", "bash", "-c", "</dev/tcp/kafka/9092"]   # le port répond-il ?
       interval: 10s
 
   # Page web pour voir Kafka : http://localhost:8090
@@ -38,6 +38,16 @@ services:
     restart: on-failure:5     # relance si Internet coupe
     depends_on:
       kafka: { condition: service_healthy }
+
+  # Simulateur de planning : une porte et un agent pour chaque avion en approche
+  planning:
+    build: ./ingestion
+    profiles: ["direct"]
+    init: true
+    command: python planning.py
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    depends_on: [kafka, mysql]
 
   # Base de l'aéroport (fictive)
   mysql:
@@ -91,10 +101,11 @@ services:
     volumes:
       - ./spark:/app
       - ./spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
-      - ./lake:/lake
+      - lake:/lake
       - spark_jars:/root/.ivy2.5.2
 
 volumes:
   spark_jars:
+  lake:
   mysql_data:
   kafka_data:

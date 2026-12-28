@@ -35,6 +35,7 @@ def valides(lignes, lot, topic):
 
 
 def vers_silver(lot, _):
+    lot = lot.cache()
     # Avions : unités converties, doublons enlevés
     positions = (lot.where("topic = 'avions.positions'")
         .select("partition", "offset", F.from_json("valeur", AVION).alias("m"))
@@ -57,6 +58,8 @@ def vers_silver(lot, _):
             .select("partition", "offset", F.from_json("valeur", f"op STRING, before {ligne}, after {ligne}").alias("m"))
             .select("partition", "offset", "m.op", F.expr("coalesce(m.after, m.before)").alias("l"))
             .select("partition", "offset", "op", "l.*"))
+        if lignes.isEmpty():
+            continue
         if topic in REGLES:
             lignes = valides(lignes, lot, topic)
         derniers = (lignes.groupBy(cle).agg(F.max_by(F.struct(*lignes.columns), "offset").alias("d"))
@@ -65,6 +68,7 @@ def vers_silver(lot, _):
             .merge(derniers.alias("n"), f"s.{cle} = n.{cle}")
             .whenMatchedDelete("n.op = 'd'").whenMatchedUpdateAll()
             .whenNotMatchedInsertAll("n.op <> 'd'").execute())
+    spark.catalog.clearCache()  # libère la mémoire à la fin de chaque lot
 
 
 # BRONZE : copie brute de Kafka
@@ -73,6 +77,7 @@ def vers_silver(lot, _):
     .option("subscribe", "avions.positions,cdc.aeroport.agents,cdc.aeroport.affectations")
     .option("startingOffsets", "earliest").load()
     .selectExpr("topic", "CAST(value AS STRING) AS valeur", "partition", "offset", "current_timestamp() AS ingere_a")
+    .coalesce(1)  # un seul fichier par lot
     .writeStream.option("checkpointLocation", "/lake/_checkpoints/bronze")
     .trigger(processingTime="10 seconds").format("delta").start("/lake/bronze"))
 
