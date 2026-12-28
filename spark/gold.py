@@ -1,5 +1,7 @@
 from pyspark.sql import SparkSession
 from regles import ATTERRISSAGES
+from service import publier
+from catalogue import catalogue
 
 spark = SparkSession.builder.getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
@@ -11,7 +13,9 @@ spark.read.format("delta").load("/lake/gold/predictions").createOrReplaceTempVie
 def gold(nom, requete):
     table = spark.sql(requete)
     table.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(f"/lake/gold/{nom}")
-    spark.read.format("delta").load(f"/lake/gold/{nom}").createOrReplaceTempView(nom)
+    table = spark.read.format("delta").load(f"/lake/gold/{nom}")
+    table.createOrReplaceTempView(nom)
+    publier(table, nom, "overwrite")
 
 
 # 1. Atterrissages
@@ -39,3 +43,10 @@ gold("evaluation", """
            p.distance_km / p.vitesse_kmh * 60 AS calcul_simple
     FROM predictions p JOIN atterrissages a
       ON p.hex = a.hex AND p.position_a BETWEEN a.atterri_a - INTERVAL 40 MINUTES AND a.atterri_a""")
+
+# 5. La qualité : combien de lignes rejetées, et pour quelle règle ?
+quarantaine = spark.read.format("delta").load("/lake/quarantaine")
+publier(quarantaine.groupBy("topic", "regle").count(), "quarantaine", "overwrite")
+
+# 6. Le catalogue : chaque table et chaque colonne, avec son type et sa description
+publier(catalogue(spark), "catalogue", "overwrite")

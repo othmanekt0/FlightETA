@@ -1,10 +1,12 @@
+import os
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession, functions as F
-from prediction import predire
 from qualite import REGLES, controler
 
 spark = SparkSession.builder.getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
+LAC = os.environ.get("LAC", "/lake")
+REJEU = LAC != "/lake"  # rejeu Kappa : on relit tout Kafka dans un autre dossier, sans toucher à la production
 
 TABLES = {
     "bronze": "topic STRING, valeur STRING, partition INT, offset BIGINT, ingere_a TIMESTAMP",
@@ -15,7 +17,7 @@ TABLES = {
     "quarantaine": "topic STRING, regle STRING, partition INT, offset BIGINT, valeur STRING",
 }
 for nom, colonnes in TABLES.items():
-    spark.sql(f"CREATE TABLE IF NOT EXISTS delta.`/lake/{nom}` ({colonnes}) USING delta")
+    spark.sql(f"CREATE TABLE IF NOT EXISTS delta.`{LAC}/{nom}` ({colonnes}) USING delta")
 
 AVION = "recu_a TIMESTAMP, avion STRUCT<hex STRING, flight STRING, t STRING, lat DOUBLE, lon DOUBLE, " \
         "alt_baro STRING, gs DOUBLE, baro_rate DOUBLE, track DOUBLE, dst DOUBLE, seen_pos DOUBLE>"
@@ -28,7 +30,7 @@ def valides(lignes, lot, topic):
     if not rejets:
         return lignes
     rejets = spark.createDataFrame(rejets, "regle STRING, partition INT, offset BIGINT")
-    (DeltaTable.forPath(spark, "/lake/quarantaine").alias("q")
+    (DeltaTable.forPath(spark, f"{LAC}/quarantaine").alias("q")
         .merge(rejets.join(lot.where(F.col("topic") == topic), ["partition", "offset"]).alias("n"),
                "q.topic = n.topic AND q.partition = n.partition AND q.offset = n.offset AND q.regle = n.regle")
         .whenNotMatchedInsertAll().execute())
@@ -47,7 +49,7 @@ def vers_silver(lot, _):
                     "try_cast(replace(alt_baro, 'ground', '0') AS DOUBLE) * 0.3048 AS altitude_m",
                     "gs * 1.852 AS vitesse_kmh", "baro_rate * 0.3048 AS montee_m_min", "dst * 1.852 AS distance_km"))
     positions = valides(positions, lot, "avions.positions").dropDuplicates(["hex", "position_a"])
-    (DeltaTable.forPath(spark, "/lake/silver/positions").alias("s")
+    (DeltaTable.forPath(spark, f"{LAC}/silver/positions").alias("s")
         .merge(positions.alias("n"), "s.hex = n.hex AND s.position_a = n.position_a")
         .whenNotMatchedInsertAll().execute())
 
@@ -65,31 +67,44 @@ def vers_silver(lot, _):
             lignes = valides(lignes, lot, topic)
         derniers = (lignes.groupBy(cle).agg(F.max_by(F.struct(*lignes.columns), "offset").alias("d"))
             .select("d.*"))
-        (DeltaTable.forPath(spark, f"/lake/silver/{nom}").alias("s")
+        (DeltaTable.forPath(spark, f"{LAC}/silver/{nom}").alias("s")
             .merge(derniers.alias("n"), f"s.{cle} = n.{cle}")
             .whenMatchedDelete("n.op = 'd'").whenMatchedUpdateAll()
             .whenNotMatchedInsertAll("n.op <> 'd'").execute())
     spark.catalog.clearCache()  # libère la mémoire à la fin de chaque lot
 
 
+def lancer(flux, nom):
+    """Démarre un flux : en continu, ou pour un rejeu, jusqu'à la fin de ce qui existe déjà."""
+    flux = flux.option("checkpointLocation", f"{LAC}/_checkpoints/{nom}")
+    if REJEU:
+        flux.trigger(availableNow=True).start().awaitTermination()
+    else:
+        flux.trigger(processingTime="10 seconds").start()
+
+
+def lire(table):
+    return spark.readStream.format("delta").option("skipChangeCommits", "true").load(f"{LAC}/{table}").writeStream
+
+
 # BRONZE : copie brute de Kafka
-(spark.readStream.format("kafka")
+lancer(spark.readStream.format("kafka")
     .option("kafka.bootstrap.servers", "kafka:9092")
     .option("subscribe", "avions.positions,cdc.aeroport.agents,cdc.aeroport.affectations")
     .option("startingOffsets", "earliest").load()
     .selectExpr("topic", "CAST(value AS STRING) AS valeur", "partition", "offset", "current_timestamp() AS ingere_a")
     .coalesce(1)  # un seul fichier par lot
-    .writeStream.option("checkpointLocation", "/lake/_checkpoints/bronze")
-    .trigger(processingTime="10 seconds").format("delta").start("/lake/bronze"))
+    .writeStream.format("delta").option("path", f"{LAC}/bronze"), "bronze")
 
 # SILVER : données propres
-(spark.readStream.format("delta").load("/lake/bronze")
-    .writeStream.option("checkpointLocation", "/lake/_checkpoints/silver")
-    .trigger(processingTime="10 seconds").foreachBatch(vers_silver).start())
+lancer(lire("bronze").foreachBatch(vers_silver), "silver")
 
-# PRÉDICTION : chaque nouvelle position propre passe dans le modèle
-(spark.readStream.format("delta").load("/lake/silver/positions")
-    .writeStream.option("checkpointLocation", "/lake/_checkpoints/predictions")
-    .trigger(processingTime="10 seconds").foreachBatch(predire).start())
-
-spark.streams.awaitAnyTermination()
+if REJEU:
+    for nom in TABLES:
+        avant, apres = (spark.read.format("delta").load(f"{lac}/{nom}").count() for lac in ("/lake", LAC))
+        print(f"{nom} : {avant} lignes en production, {apres} après le rejeu")
+else:
+    # PRÉDICTION : chaque nouvelle position propre passe dans le modèle
+    from prediction import predire
+    lancer(lire("silver/positions").foreachBatch(predire), "predictions")
+    spark.streams.awaitAnyTermination()

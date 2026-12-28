@@ -1,0 +1,383 @@
+{
+ "uid": "flighteta",
+ "title": "FlightETA : surveillance en direct",
+ "timezone": "browser",
+ "refresh": "10s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "schemaVersion": 41,
+ "panels": [
+  {
+   "id": 1,
+   "title": "Dernière donnée reçue il y a",
+   "description": "Vert : le flux vit. Rouge : il est arrêté.",
+   "type": "stat",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 60
+       },
+       {
+        "color": "red",
+        "value": 180
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT timestampdiff(SECOND, max(publie_a), now()) AS secondes FROM positions"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Avions suivis",
+   "description": "",
+   "type": "stat",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT count(DISTINCT hex) AS avions FROM positions WHERE position_a > now() - INTERVAL 2 MINUTE"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Avions en approche",
+   "description": "",
+   "type": "stat",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT count(DISTINCT hex) AS avions FROM positions WHERE position_a > now() - INTERVAL 2 MINUTE AND minutes IS NOT NULL"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Lignes en quarantaine",
+   "description": "Mis à jour toutes les heures par Airflow",
+   "type": "stat",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 100
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/.*/"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT coalesce(sum(`count`), 0) AS lignes FROM quarantaine"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Positions traitées par minute",
+   "description": "",
+   "type": "timeseries",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "none",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 60
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "showLegend": false
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "time_series",
+     "rawSql": "SELECT $__timeGroupAlias(publie_a, '1m'), count(*) AS positions FROM positions WHERE $__timeFilter(publie_a) GROUP BY 1 ORDER BY 1"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Délai entre le ciel et la prédiction",
+   "description": "Temps entre la position de l'avion et sa prédiction visible",
+   "type": "timeseries",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "time_series",
+     "rawSql": "SELECT $__timeGroupAlias(publie_a, '1m'), avg(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS moyen, max(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS maximum FROM positions WHERE $__timeFilter(publie_a) GROUP BY 1 ORDER BY 1"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Prochains atterrissages",
+   "description": "",
+   "type": "table",
+   "datasource": {
+    "type": "mysql",
+    "uid": "gold"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 24,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "text"
+     },
+     "unit": "none"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "gold"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT p.vol AS Vol, p.type AS Type, round(p.distance_km) AS `Distance (km)`, round(p.altitude_m) AS `Altitude (m)`,\n  round(greatest(timestampdiff(SECOND, now(), p.atterrissage_prevu), 0) / 60, 1) AS `Atterrit dans (min)`, p.porte AS Porte, p.agent_id AS Agent, p.role AS Rôle\nFROM positions p JOIN (SELECT hex, max(position_a) AS position_a FROM positions WHERE position_a > now() - INTERVAL 3 MINUTE GROUP BY hex) d USING (hex, position_a)\nWHERE p.minutes IS NOT NULL ORDER BY p.atterrissage_prevu"
+    }
+   ]
+  }
+ ]
+}
