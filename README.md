@@ -39,6 +39,15 @@ Ouvrir la base :
 docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
 ```
 
+### Bronze et Silver (Spark, Delta Lake)
+
+```
+docker compose up -d spark
+docker compose stop spark
+```
+
+Bronze est la copie brute de Kafka, Silver contient les données propres. Les tables sont dans `lake/`.
+
 Arrêter sans perdre les données : `docker compose down`
 
 ## Avancement
@@ -46,7 +55,7 @@ Arrêter sans perdre les données : `docker compose down`
 - [x] 1. Base du projet et Kafka
 - [x] 2. Avions en direct
 - [x] 3. CDC avec MySQL et Debezium
-- [ ] 4. Bronze et Silver (Delta Lake)
+- [x] 4. Bronze et Silver (Delta Lake)
 - [ ] 5. Qualité (Great Expectations)
 - [ ] 6. Gold, cube Spark SQL et rejeu
 - [ ] 7. Machine Learning (MLlib, MLflow)
