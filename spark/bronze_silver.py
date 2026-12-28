@@ -1,5 +1,6 @@
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession, functions as F
+from prediction import predire
 from qualite import REGLES, controler
 
 spark = SparkSession.builder.getOrCreate()
@@ -85,5 +86,10 @@ def vers_silver(lot, _):
 (spark.readStream.format("delta").load("/lake/bronze")
     .writeStream.option("checkpointLocation", "/lake/_checkpoints/silver")
     .trigger(processingTime="10 seconds").foreachBatch(vers_silver).start())
+
+# PRÉDICTION : chaque nouvelle position propre passe dans le modèle
+(spark.readStream.format("delta").load("/lake/silver/positions")
+    .writeStream.option("checkpointLocation", "/lake/_checkpoints/predictions")
+    .trigger(processingTime="10 seconds").foreachBatch(predire).start())
 
 spark.streams.awaitAnyTermination()

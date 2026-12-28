@@ -43,6 +43,17 @@ docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
 
 `docker compose up -d planning` donne une porte et un agent fictifs à chaque avion en approche.
 
+### Modèle (à faire avant de lancer Spark la première fois)
+
+```
+docker compose up -d mlflow
+docker compose run --rm --no-deps avions python historique.py 2026.12.27
+docker compose run --rm spark /opt/spark/bin/spark-submit /app/entrainement.py
+```
+
+La deuxième commande lit une journée d'historique (2 à 4 Go). Jours utilisés : 2026.11.04, 2026.11.12, 2026.11.25, 2026.12.25, 2026.12.26, 2026.12.27.
+Essais et modèles dans MLflow : http://localhost:8091
+
 ### Bronze et Silver (Spark, Delta Lake)
 
 ```
@@ -60,7 +71,7 @@ Avant Silver, Great Expectations contrôle chaque ligne (règles dans `spark/qua
 docker compose run --rm spark /opt/spark/bin/spark-submit /app/gold.py
 ```
 
-Calcule les tables Gold : `atterrissages`, `approches` (avions + planning) et `cube_atterrissages`.
+Calcule les tables Gold : `atterrissages`, `approches` (prédictions + planning), `cube_atterrissages` et `evaluation` (prédit / réel).
 
 Arrêter sans perdre les données : `docker compose down`
 
@@ -72,7 +83,7 @@ Arrêter sans perdre les données : `docker compose down`
 - [x] 4. Bronze et Silver (Delta Lake)
 - [x] 5. Qualité (Great Expectations)
 - [x] 6. Gold, cube Spark SQL et rejeu
-- [ ] 7. Machine Learning (MLlib, MLflow)
+- [x] 7. Machine Learning (MLlib, MLflow)
 - [ ] 8. Orchestration (Airflow)
 - [ ] 9. Visualisation (Superset, Grafana, site 3D)
 - [ ] 10. RGPD et livrables
