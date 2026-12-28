@@ -1,3 +1,4 @@
+import os
 import great_expectations as gx
 import great_expectations.expectations as gxe
 
@@ -9,7 +10,7 @@ REGLES = {
         gxe.ExpectColumnValuesToNotBeNull(column="distance_km"),
         gxe.ExpectColumnValuesToBeBetween(column="altitude_m", min_value=-500, max_value=15000),
         gxe.ExpectColumnValuesToBeBetween(column="vitesse_kmh", min_value=0, max_value=1300),
-        gxe.ExpectColumnValuesToBeBetween(column="distance_km", min_value=0, max_value=190),
+        gxe.ExpectColumnValuesToBeBetween(column="distance_km", min_value=0, max_value=float(os.environ.get("DISTANCE_MAX", 190))),
     ],
     "cdc.aeroport.affectations": [
         gxe.ExpectColumnValuesToNotBeNull(column="porte"),

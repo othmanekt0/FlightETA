@@ -1,0 +1,10 @@
+apiVersion: 1
+datasources:
+  - name: Gold
+    uid: gold
+    type: mysql
+    url: mysql:3306
+    user: lecteur
+    isDefault: true
+    jsonData: { database: gold, timezone: "+00:00" }
+    secureJsonData: { password: $MYSQL_LECTURE }

@@ -41,6 +41,20 @@ def erreur(donnees, colonne="prediction"):
     return RegressionEvaluator(labelCol="minutes", predictionCol=colonne, metricName="mae").evaluate(donnees)
 
 
+def promouvoir(erreur_nouveau):
+    """Le nouveau modèle ne remplace celui en production que s'il fait mieux, ou aussi bien."""
+    client = mlflow.MlflowClient()
+    nouveau = max(int(v.version) for v in client.search_model_versions("name='flighteta'"))
+    try:
+        actuel = client.get_model_version_by_alias("flighteta", "production")
+        erreur_actuel = client.get_run(actuel.run_id).data.metrics["erreur_modele_min"]
+    except mlflow.exceptions.MlflowException:
+        erreur_actuel = float("inf")  # aucun modèle en production
+    if erreur_nouveau <= erreur_actuel:
+        client.set_registered_model_alias("flighteta", "production", nouveau)
+    print(f"Nouveau : {erreur_nouveau:.2f} min, en production : {erreur_actuel:.2f} min")
+
+
 # 4. Entraîner, tester sur les jours jamais vus, et tout noter dans MLflow
 mlflow.set_tracking_uri("http://mlflow:5000")
 mlflow.set_experiment("FlightETA")
@@ -56,3 +70,4 @@ with mlflow.start_run():
                         "erreur_modele_10_dernieres_min": erreur(predit.where("minutes <= 10")),
                         "erreur_calcul_simple_10_dernieres_min": erreur(predit.where("minutes <= 10"), "calcul_simple")})
     mlflow.spark.log_model(meilleur, artifact_path="modele", registered_model_name="flighteta")
+    promouvoir(erreur(predit))

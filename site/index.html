@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlightETA</title>
+<link rel="stylesheet" href="cesium/Widgets/widgets.css">
+<script src="cesium/Cesium.js"></script>
+<style>
+  html, body, #globe { margin: 0; height: 100%; background: #0b1220; font: 14px system-ui, sans-serif; color: #e8eef9 }
+  .panneau { position: absolute; background: #0b1220e0; border: 1px solid #2a3a58; border-radius: 12px; padding: 14px; box-sizing: border-box }
+  #gauche { top: 14px; left: 14px; width: 330px; max-height: calc(100% - 70px); overflow: auto }
+  #droite { top: 14px; right: 14px; width: 270px }
+  h1 { font-size: 20px; margin: 0 } h2 { font-size: 13px; margin: 14px 0 6px; color: #9fb2d3 }
+  p { margin: 6px 0; color: #9fb2d3 }
+  button { background: #1b2942; color: inherit; border: 1px solid #35496e; border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer }
+  button.actif { background: #2f6fed; border-color: #2f6fed }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums } td, th { padding: 5px 4px; text-align: left }
+  th { color: #9fb2d3; font-weight: 500 } #arrivees tr { cursor: pointer } #arrivees tr:hover, tr.suivi { background: #1b2942 }
+  .rond { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px }
+  #annonce { left: 50%; bottom: 50px; transform: translateX(-50%); font-size: 17px; opacity: 0; transition: opacity .5s; pointer-events: none }
+  @media (max-width: 760px) { #droite { display: none } #gauche { max-height: 45% } }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+<div id="gauche" class="panneau">
+  <h1>FlightETA</h1>
+  <p id="etat">Chargement...</p>
+  <button id="direct">Direct</button> <button id="rejouer">Rejouer ×10</button> <button id="vue">Vue de CDG</button>
+  <p><a href="catalogue.html" style="color:#7fb0ff">Catalogue de données</a></p>
+  <h2>Prochains atterrissages</h2>
+  <table><thead><tr><th>Vol</th><th>Dans</th><th>Porte</th><th>Agent</th></tr></thead><tbody id="arrivees"></tbody></table>
+</div>
+<div id="droite" class="panneau">
+  <h2 style="margin-top:0">Avion suivi</h2><div id="fiche"><p>Clique sur un avion.</p></div>
+  <h2>Prédit 8 min avant / réel</h2><table><tbody id="bilan"></tbody></table>
+</div>
+<div id="annonce" class="panneau"></div>
+<script>
+const $ = id => document.getElementById(id), C = Cesium, CDG = [2.5479, 49.0097], SOL = 119;  // altitude de CDG, en mètres
+const lire = async url => { const r = await fetch(url); if (!r.ok) throw Error(r.status); return r.json(); };
+const maintenant = () => C.JulianDate.toDate(viewer.clock.currentTime) / 1000;
+const temps = s => C.JulianDate.fromDate(new Date(s * 1000));
+
+// 1. Le globe
+const viewer = new C.Viewer("globe", { baseLayer: C.ImageryLayer.fromProviderAsync(C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl("Assets/Textures/NaturalEarthII"))),
+  baseLayerPicker: false, geocoder: false, timeline: false, animation: false, homeButton: false, sceneModePicker: false,
+  navigationHelpButton: false, fullscreenButton: false, infoBox: false, selectionIndicator: false });
+const carte = viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", maximumLevel: 18, credit: "© OpenStreetMap | Vols : adsb.lol (ODbL)" }));
+carte.brightness = 0.4; carte.saturation = 0.4;
+viewer.entities.add({ position: C.Cartesian3.fromDegrees(...CDG), point: { pixelSize: 10, color: C.Color.DODGERBLUE },
+  label: { text: "Paris-CDG", font: "16px system-ui", pixelOffset: new C.Cartesian2(0, 20) } });
+const vueCDG = () => { viewer.trackedEntity = undefined;
+  viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(CDG[0], CDG[1] - 0.75, 45000), orientation: { pitch: C.Math.toRadians(-32) }, duration: 1.5 }); };
+
+// 2. Un avion : un modèle 3D, une étiquette et sa trajectoire
+let avions = new Map(), mode, fin, publie, bilan = [], annonces, tour = 0;
+const minutes = a => { const p = a.points.findLast(p => p.t <= maintenant()); return p?.prevu ? Math.max(0, (p.prevu - maintenant()) / 60) : null; };
+const couleur = m => m === null ? "#8fa3c4" : m < 5 ? "#ff5d5d" : m < 10 ? "#ffb02e" : "#3ddc84";
+function creer(p) {
+  const a = { points: [], position: new C.SampledPositionProperty() };
+  a.position.forwardExtrapolationType = C.ExtrapolationType.HOLD;
+  const teinte = new C.CallbackProperty(() => C.Color.fromCssColorString(couleur(minutes(a))), false);
+  a.entite = viewer.entities.add({ id: p.hex, viewFrom: new C.Cartesian3(-1500, -3500, 1800), position: a.position, orientation: new C.VelocityOrientationProperty(a.position),
+    model: { uri: "avion.glb", minimumPixelSize: 42, maximumScale: 4000, color: teinte, colorBlendMode: C.ColorBlendMode.MIX, colorBlendAmount: 0.6 },
+    path: { trailTime: 180, leadTime: 0, width: 2, material: new C.ColorMaterialProperty(teinte) },
+    label: { font: "13px system-ui", showBackground: true, backgroundColor: C.Color.fromCssColorString("#0b1220cc"), pixelOffset: new C.Cartesian2(0, -34),
+      distanceDisplayCondition: new C.DistanceDisplayCondition(0, 220000),
+      text: new C.CallbackProperty(() => { const m = minutes(a); return m === null ? p.vol : `${p.vol} : ${m.toFixed(0)} min`; }, false) } });
+  avions.set(p.hex, a);
+  return a;
+}
+function ajouter(points) {
+  for (const p of points) {
+    const a = avions.get(p.hex) ?? creer(p), dernier = a.points.at(-1);
+    publie = Math.max(publie, p.publie);
+    if (dernier && p.t <= dernier.t) continue;
+    a.points.push(p);
+    a.position.addSample(temps(p.t), C.Cartesian3.fromDegrees(p.lon, p.lat, Math.max(0, p.altitude_m - SOL)));
+    a.entite.availability = new C.TimeIntervalCollection([new C.TimeInterval({ start: temps(a.points[0].t), stop: temps(p.t + 30) })]);
+  }
+}
+
+// 3. Direct (75 s de retard, le temps du calcul) ou rejeu du dernier enregistrement
+async function demarrer(nouveau) {
+  const moi = ++tour;
+  viewer.trackedEntity = undefined;
+  avions.forEach(a => viewer.entities.remove(a.entite)); avions = new Map();
+  mode = nouveau; publie = 0; annonces = new Set();
+  $("direct").className = mode === "direct" ? "actif" : ""; $("rejouer").className = mode === "rejeu" ? "actif" : "";
+  let debut = Date.now() / 1000 - 75; fin = Infinity;
+  if (mode === "rejeu") {
+    const [s] = await lire("api/sessions");
+    if (moi !== tour) return;
+    if (!s) { fin = 0; $("etat").textContent = "Aucun enregistrement à rejouer."; return; }
+    debut = s.debut; fin = s.fin;
+  }
+  viewer.clock.currentTime = temps(debut); viewer.clock.multiplier = mode === "rejeu" ? 10 : 1; viewer.clock.shouldAnimate = true;
+  await charger(mode === "rejeu" ? debut - 1 : debut - 120, fin, moi);
+}
+async function charger(debut, limite, moi = tour) {
+  try {
+    const points = await lire(`api/positions?publie=${publie}&debut=${debut}&fin=${Math.min(limite, 4e9)}`), b = await lire("api/bilan").catch(() => []);  // vide avant le premier calcul de Gold
+    if (moi === tour) { ajouter(points); bilan = b; }
+  } catch { if (moi === tour) $("etat").textContent = "Données indisponibles."; }
+}
+setInterval(() => mode === "direct" && charger(Date.now() / 1000 - 240, Infinity), 5000);
+
+// 4. Les panneaux, une fois par seconde
+const ligne = (cellules, m) => { const tr = document.createElement("tr");
+  cellules.forEach((c, i) => { const td = tr.insertCell();
+    if (!i && m !== undefined) { const r = document.createElement("span"); r.className = "rond"; r.style.background = couleur(m); td.append(r); }
+    td.append(c ?? "–"); }); return tr; };
+const suivre = a => { viewer.trackedEntity = a.entite; };
+setInterval(() => {
+  const t = maintenant(), visibles = [...avions.values()].filter(a => a.points[0].t <= t && a.points.at(-1).t + 30 >= t);
+  if (mode === "rejeu" && t > fin) { viewer.clock.shouldAnimate = false; }
+  if (fin) $("etat").textContent = `${new Date(t * 1000).toLocaleString("fr-FR")} · ` +
+    (visibles.length ? `${visibles.length} avions` : mode === "direct" ? "aucun avion : le flux est-il lancé ?" : "fin de l'enregistrement");
+  const suivi = viewer.trackedEntity;
+  $("arrivees").replaceChildren(...visibles.map(a => ({ a, m: minutes(a), p: a.points.findLast(p => p.t <= t) })).filter(x => x.m !== null)
+    .sort((x, y) => x.m - y.m).slice(0, 12).map(({ a, m, p }) => { const tr = ligne([p.vol, `${m.toFixed(0)} min`, p.porte, p.agent_id && `n° ${p.agent_id}`], m);
+      tr.onclick = () => suivre(a); if (suivi === a.entite) tr.className = "suivi"; return tr; }));
+  const a = suivi && avions.get(suivi.id), p = a?.points.findLast(p => p.t <= t);
+  if (p) { const m = minutes(a);
+    $("fiche").replaceChildren(...[["Vol", p.vol], ["Type", p.type], ["Distance", `${p.distance_km.toFixed(1)} km`], ["Altitude", `${p.altitude_m.toFixed(0)} m`],
+      ["Vitesse", `${p.vitesse_kmh.toFixed(0)} km/h`], ["Atterrit dans", m === null ? null : `${m.toFixed(1)} min`], ["Porte", p.porte], ["Agent", p.agent_id && `n° ${p.agent_id}, ${p.role}`]].map(l => ligne(l))); }
+  const poses = bilan.filter(b => b.atterri <= t);
+  $("bilan").replaceChildren(...poses.slice(0, 6).map(b => ligne([b.vol, `${b.predit.toFixed(1)}`, `${b.reel.toFixed(1)} min`])));
+  for (const b of poses) if (t - b.atterri < 15 && avions.size && !annonces.has(b.vol)) {
+    annonces.add(b.vol); $("annonce").textContent = `🛬 ${b.vol} a atterri. Prédit : ${b.predit.toFixed(1)} min, réel : ${b.reel.toFixed(1)} min`;
+    $("annonce").style.opacity = 1; clearTimeout(window.cache); window.cache = setTimeout(() => $("annonce").style.opacity = 0, 4000); }
+}, 1000);
+
+// 5. Les boutons et les clics
+$("direct").onclick = () => demarrer("direct"); $("rejouer").onclick = () => demarrer("rejeu"); $("vue").onclick = vueCDG;
+viewer.selectedEntityChanged.addEventListener(e => { const a = e && avions.get(e.id); if (a) suivre(a); });
+vueCDG();
+demarrer(location.hash === "#rejeu" ? "rejeu" : "direct").catch(() => $("etat").textContent = "Données indisponibles.");
+</script>
+</body>
+</html>

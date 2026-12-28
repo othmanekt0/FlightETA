@@ -57,10 +57,12 @@ services:
       MYSQL_DATABASE: aeroport
       MYSQL_USER: debezium
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_LECTURE: ${MYSQL_LECTURE}
       MYSQL_RANDOM_ROOT_PASSWORD: 1
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./cdc/tables.sql:/docker-entrypoint-initdb.d/tables.sql
+      - ./cdc/tables.sql:/docker-entrypoint-initdb.d/1_tables.sql
+      - ./cdc/droits.sh:/docker-entrypoint-initdb.d/2_droits.sh
 
   # Debezium : envoie chaque changement de MySQL dans Kafka
   debezium:
@@ -92,7 +94,7 @@ services:
 
   # Spark : Kafka -> Bronze -> Silver, lancé à la demande : docker compose up -d spark
   spark:
-    build: ./spark
+    build: { context: ./spark, target: spark }
     profiles: ["direct"]
     user: root
     init: true
@@ -100,15 +102,40 @@ services:
       kafka: { condition: service_healthy }
       mlflow: { condition: service_healthy }
     command: /opt/spark/bin/spark-submit /app/bronze_silver.py
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
       - ./spark:/app
       - ./spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
       - lake:/lake
       - spark_jars:/root/.ivy2.5.2
 
+  # Airflow : lance Gold, les contrôles, le RGPD et l'entraînement. Page web : http://localhost:8092
+  airflow:
+    build: { context: ./spark, target: airflow }
+    profiles: ["direct"]
+    init: true
+    command: airflow standalone
+    ports: ["127.0.0.1:8092:8080"]
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      AIRFLOW__CORE__DAGS_FOLDER: /dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__PARALLELISM: 1
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # sans mot de passe : accessible depuis ce PC seulement
+      AIRFLOW__API__WORKERS: 1
+    volumes:
+      - ./dags:/dags
+      - ./spark:/app
+      - ./spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - lake:/lake
+      - spark_jars:/root/.ivy2.5.2
+      - airflow:/airflow/home
+
   # MLflow : garde les essais et les modèles. Page web : http://localhost:8091
   mlflow:
-    build: ./spark
+    build: { context: ./spark, target: spark }
     profiles: ["direct"]
     init: true
     ports: ["127.0.0.1:8091:5000"]
@@ -120,7 +147,45 @@ services:
       test: ["CMD", "bash", "-c", "</dev/tcp/localhost/5000"]
       interval: 10s
 
+  # Superset : le tableau de bord métier. Page web : http://localhost:8093 (compte admin, mot de passe dans .env)
+  superset:
+    build: ./superset
+    profiles: ["direct"]
+    ports: ["127.0.0.1:8093:8088"]
+    environment:
+      MYSQL_LECTURE: ${MYSQL_LECTURE}
+      SUPERSET_PASSWORD: ${SUPERSET_PASSWORD}
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+    volumes: ["superset:/app/superset_home"]
+
+  # Grafana : la surveillance en direct. Page web : http://localhost:8094
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: ["direct"]
+    ports: ["127.0.0.1:8094:3000"]
+    environment:
+      MYSQL_LECTURE: ${MYSQL_LECTURE}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"      # lecture sans compte
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/flux.json
+    volumes:
+      - ./grafana/source.yml:/etc/grafana/provisioning/datasources/source.yml
+      - ./grafana/dossier.yml:/etc/grafana/provisioning/dashboards/dossier.yml
+      - ./grafana/flux.json:/dashboards/flux.json
+
+  # Site 3D : http://localhost:8095
+  site:
+    build: ./site
+    profiles: ["direct"]
+    init: true
+    ports: ["127.0.0.1:8095:8000"]
+    environment:
+      MYSQL_LECTURE: ${MYSQL_LECTURE}
+
 volumes:
+  superset:
+  airflow:
   mlflow:
   spark_jars:
   lake:
