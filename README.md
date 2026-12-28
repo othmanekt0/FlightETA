@@ -42,11 +42,13 @@ docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
 ### Bronze et Silver (Spark, Delta Lake)
 
 ```
-docker compose up -d spark
+docker compose up -d --build spark
 docker compose stop spark
 ```
 
 Bronze est la copie brute de Kafka, Silver contient les données propres. Les tables sont dans `lake/`.
+
+Avant Silver, Great Expectations contrôle chaque ligne (règles dans `spark/qualite.py`). Les lignes fausses vont dans la table `lake/quarantaine`, avec la règle non respectée.
 
 Arrêter sans perdre les données : `docker compose down`
 
@@ -56,7 +58,7 @@ Arrêter sans perdre les données : `docker compose down`
 - [x] 2. Avions en direct
 - [x] 3. CDC avec MySQL et Debezium
 - [x] 4. Bronze et Silver (Delta Lake)
-- [ ] 5. Qualité (Great Expectations)
+- [x] 5. Qualité (Great Expectations)
 - [ ] 6. Gold, cube Spark SQL et rejeu
 - [ ] 7. Machine Learning (MLlib, MLflow)
 - [ ] 8. Orchestration (Airflow)
