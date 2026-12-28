@@ -79,6 +79,22 @@ services:
       -X PUT -H "Content-Type: application/json" -d @/connecteur.json
       http://debezium:8083/connectors/aeroport/config
 
+  # Spark : Kafka -> Bronze -> Silver, lancé à la demande : docker compose up -d spark
+  spark:
+    image: apache/spark:4.0.5-python3
+    profiles: ["direct"]
+    user: root
+    init: true
+    depends_on:
+      kafka: { condition: service_healthy }
+    command: /opt/spark/bin/spark-submit /app/bronze_silver.py
+    volumes:
+      - ./spark:/app
+      - ./spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf
+      - ./lake:/lake
+      - spark_jars:/root/.ivy2.5.2
+
 volumes:
+  spark_jars:
   mysql_data:
   kafka_data:
