@@ -1,5 +1,6 @@
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession, functions as F
+from qualite import REGLES, controler
 
 spark = SparkSession.builder.getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
@@ -10,6 +11,7 @@ TABLES = {
                         "altitude_m DOUBLE, vitesse_kmh DOUBLE, montee_m_min DOUBLE, cap DOUBLE, distance_km DOUBLE",
     "silver/agents": "agent_id INT, role STRING",
     "silver/affectations": "affectation_id INT, vol STRING, porte STRING, agent_id INT, statut STRING",
+    "quarantaine": "topic STRING, regle STRING, partition INT, offset BIGINT, valeur STRING",
 }
 for nom, colonnes in TABLES.items():
     spark.sql(f"CREATE TABLE IF NOT EXISTS delta.`/lake/{nom}` ({colonnes}) USING delta")
@@ -18,16 +20,31 @@ AVION = "recu_a TIMESTAMP, avion STRUCT<hex STRING, flight STRING, t STRING, lat
         "alt_baro STRING, gs DOUBLE, baro_rate DOUBLE, track DOUBLE, dst DOUBLE, seen_pos DOUBLE>"
 
 
+def valides(lignes, lot, topic):
+    """Garde les lignes correctes et envoie les autres en quarantaine, avec la règle non respectée."""
+    lignes = lignes.cache()
+    rejets = [] if lignes.isEmpty() else controler(lignes, topic)
+    if not rejets:
+        return lignes
+    rejets = spark.createDataFrame(rejets, "regle STRING, partition INT, offset BIGINT")
+    (DeltaTable.forPath(spark, "/lake/quarantaine").alias("q")
+        .merge(rejets.join(lot.where(F.col("topic") == topic), ["partition", "offset"]).alias("n"),
+               "q.topic = n.topic AND q.partition = n.partition AND q.offset = n.offset AND q.regle = n.regle")
+        .whenNotMatchedInsertAll().execute())
+    return lignes.join(rejets, ["partition", "offset"], "left_anti")
+
+
 def vers_silver(lot, _):
     # Avions : unités converties, doublons enlevés
     positions = (lot.where("topic = 'avions.positions'")
-        .select(F.from_json("valeur", AVION).alias("m")).select("m.recu_a", "m.avion.*")
-        .selectExpr("hex", "trim(flight) AS vol", "t AS type", "lat", "lon", "track AS cap",
+        .select("partition", "offset", F.from_json("valeur", AVION).alias("m"))
+        .select("partition", "offset", "m.recu_a", "m.avion.*")
+        .selectExpr("partition", "offset", "hex", "trim(flight) AS vol", "t AS type", "lat", "lon", "track AS cap",
                     "date_trunc('second', recu_a - make_interval(0,0,0,0,0,0,seen_pos)) AS position_a",
                     "alt_baro = 'ground' AS au_sol",
-                    "coalesce(try_cast(alt_baro AS DOUBLE), 0) * 0.3048 AS altitude_m",
-                    "gs * 1.852 AS vitesse_kmh", "baro_rate * 0.3048 AS montee_m_min", "dst * 1.852 AS distance_km")
-        .dropDuplicates(["hex", "position_a"]))
+                    "try_cast(replace(alt_baro, 'ground', '0') AS DOUBLE) * 0.3048 AS altitude_m",
+                    "gs * 1.852 AS vitesse_kmh", "baro_rate * 0.3048 AS montee_m_min", "dst * 1.852 AS distance_km"))
+    positions = valides(positions, lot, "avions.positions").dropDuplicates(["hex", "position_a"])
     (DeltaTable.forPath(spark, "/lake/silver/positions").alias("s")
         .merge(positions.alias("n"), "s.hex = n.hex AND s.position_a = n.position_a")
         .whenNotMatchedInsertAll().execute())
@@ -35,11 +52,15 @@ def vers_silver(lot, _):
     # Planning : seul le dernier état de chaque ligne est gardé
     for nom, cle in (("agents", "agent_id"), ("affectations", "affectation_id")):
         ligne = f"STRUCT<{TABLES['silver/' + nom]}>"
-        derniers = (lot.where(f"topic = 'cdc.aeroport.{nom}' AND valeur IS NOT NULL")
-            .select("offset", F.from_json("valeur", f"op STRING, before {ligne}, after {ligne}").alias("m"))
-            .selectExpr("offset", "m.op", "coalesce(m.after, m.before) AS ligne")
-            .groupBy(f"ligne.{cle}").agg(F.max_by(F.struct("op", "ligne"), "offset").alias("d"))
-            .select("d.op", "d.ligne.*"))
+        topic = f"cdc.aeroport.{nom}"
+        lignes = (lot.where((F.col("topic") == topic) & F.col("valeur").isNotNull())
+            .select("partition", "offset", F.from_json("valeur", f"op STRING, before {ligne}, after {ligne}").alias("m"))
+            .select("partition", "offset", "m.op", F.expr("coalesce(m.after, m.before)").alias("l"))
+            .select("partition", "offset", "op", "l.*"))
+        if topic in REGLES:
+            lignes = valides(lignes, lot, topic)
+        derniers = (lignes.groupBy(cle).agg(F.max_by(F.struct(*lignes.columns), "offset").alias("d"))
+            .select("d.*"))
         (DeltaTable.forPath(spark, f"/lake/silver/{nom}").alias("s")
             .merge(derniers.alias("n"), f"s.{cle} = n.{cle}")
             .whenMatchedDelete("n.op = 'd'").whenMatchedUpdateAll()
