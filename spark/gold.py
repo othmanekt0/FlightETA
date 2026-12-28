@@ -1,9 +1,11 @@
 from pyspark.sql import SparkSession
+from regles import ATTERRISSAGES
 
 spark = SparkSession.builder.getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
 for nom in ("positions", "agents", "affectations"):
     spark.read.format("delta").load(f"/lake/silver/{nom}").createOrReplaceTempView(nom)
+spark.read.format("delta").load("/lake/gold/predictions").createOrReplaceTempView("predictions")
 
 
 def gold(nom, requete):
@@ -12,30 +14,16 @@ def gold(nom, requete):
     spark.read.format("delta").load(f"/lake/gold/{nom}").createOrReplaceTempView(nom)
 
 
-# 1. Atterrissages : l'avion est bas, près de CDG, il descend dans l'axe des pistes (85° ou 265°)...
-#    et on ne le revoit plus en vol pendant 30 minutes
-gold("atterrissages", """
-    WITH en_vol AS (
-        SELECT *, lead(position_a) OVER (PARTITION BY hex ORDER BY position_a) AS suivante
-        FROM positions WHERE NOT au_sol)
-    SELECT hex, vol, left(vol, 3) AS compagnie, type, vitesse_kmh,
-           position_a + make_dt_interval(0, 0, 0, greatest(distance_km - 2, 0) / vitesse_kmh * 3600) AS atterri_a
-    FROM en_vol
-    WHERE altitude_m < 600 AND distance_km < 12 AND montee_m_min < 0 AND abs(cap % 180 - 85) < 10
-      AND (suivante IS NULL OR suivante > position_a + INTERVAL 30 MINUTES)
-      AND position_a < (SELECT max(position_a) FROM positions) - INTERVAL 2 MINUTES""")
+# 1. Atterrissages
+gold("atterrissages", ATTERRISSAGES)
 
-# 2. Le lien avions + planning : les vols en approche, avec leur porte et leur agent
+# 2. Le lien avions + planning : la dernière prédiction de chaque vol, avec sa porte et son agent
 gold("approches", """
-    WITH p AS (
-        SELECT *, lag(distance_km) OVER (PARTITION BY hex ORDER BY position_a) AS avant,
-               row_number() OVER (PARTITION BY hex ORDER BY position_a DESC) AS rang,
-               max(position_a) OVER () AS maintenant
-        FROM positions)
-    SELECT p.vol, p.type, p.position_a, p.distance_km, p.altitude_m, p.vitesse_kmh, a.porte, a.agent_id, g.role
-    FROM p LEFT JOIN affectations a ON p.vol = a.vol LEFT JOIN agents g ON a.agent_id = g.agent_id
-    WHERE rang = 1 AND position_a > maintenant - INTERVAL 1 MINUTE
-      AND NOT au_sol AND altitude_m < 4000 AND montee_m_min < 0 AND distance_km < avant""")
+    SELECT p.vol, p.type, p.distance_km, p.altitude_m, p.minutes, p.atterrissage_prevu, a.porte, a.agent_id, g.role
+    FROM (SELECT *, row_number() OVER (PARTITION BY hex ORDER BY position_a DESC) AS rang,
+                 max(position_a) OVER () AS maintenant FROM predictions) p
+    LEFT JOIN affectations a ON p.vol = a.vol LEFT JOIN agents g ON a.agent_id = g.agent_id
+    WHERE rang = 1 AND position_a > maintenant - INTERVAL 1 MINUTE""")
 
 # 3. Cube : atterrissages par heure, compagnie et type d'avion, avec tous les totaux
 gold("cube_atterrissages", """
@@ -43,3 +31,11 @@ gold("cube_atterrissages", """
            count(*) AS atterrissages, round(avg(vitesse_kmh)) AS vitesse_moyenne
     FROM atterrissages
     GROUP BY CUBE (date_trunc('hour', atterri_a), compagnie, type)""")
+
+# 4. Le modèle avait-il raison ? On compare chaque prédiction à l'atterrissage réel
+gold("evaluation", """
+    SELECT p.vol, p.position_a, p.distance_km, p.minutes AS predit,
+           timestampdiff(SECOND, p.position_a, a.atterri_a) / 60 AS reel,
+           p.distance_km / p.vitesse_kmh * 60 AS calcul_simple
+    FROM predictions p JOIN atterrissages a
+      ON p.hex = a.hex AND p.position_a BETWEEN a.atterri_a - INTERVAL 40 MINUTES AND a.atterri_a""")

@@ -34,6 +34,7 @@ services:
   avions:
     build: ./ingestion
     profiles: ["direct"]
+    volumes: ["lake:/lake"]   # pour historique.py
     init: true                # arrêt immédiat avec "docker compose stop"
     restart: on-failure:5     # relance si Internet coupe
     depends_on:
@@ -97,6 +98,7 @@ services:
     init: true
     depends_on:
       kafka: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
     command: /opt/spark/bin/spark-submit /app/bronze_silver.py
     volumes:
       - ./spark:/app
@@ -104,7 +106,22 @@ services:
       - lake:/lake
       - spark_jars:/root/.ivy2.5.2
 
+  # MLflow : garde les essais et les modèles. Page web : http://localhost:8091
+  mlflow:
+    build: ./spark
+    profiles: ["direct"]
+    init: true
+    ports: ["127.0.0.1:8091:5000"]
+    command: >
+      mlflow server --host 0.0.0.0 --workers 1 --allowed-hosts mlflow:5000,localhost:8091
+      --backend-store-uri sqlite:////mlflow/mlflow.db --artifacts-destination /mlflow/modeles
+    volumes: ["mlflow:/mlflow"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/5000"]
+      interval: 10s
+
 volumes:
+  mlflow:
   spark_jars:
   lake:
   mysql_data:
