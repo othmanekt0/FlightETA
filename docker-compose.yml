@@ -46,6 +46,7 @@ services:
     profiles: ["direct"]
     init: true
     command: python planning.py
+    restart: on-failure       # réessaie tant que MySQL n'est pas prêt
     environment:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     depends_on: [kafka, mysql]
