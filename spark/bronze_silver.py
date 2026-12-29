@@ -64,7 +64,8 @@ def vers_silver(lot, _):
         if lignes.isEmpty():
             continue
         if topic in REGLES:
-            lignes = valides(lignes, lot, topic)
+            # Une suppression n'est pas contrôlée : elle doit toujours arriver jusqu'à Silver
+            lignes = valides(lignes.where("op <> 'd'"), lot, topic).unionByName(lignes.where("op = 'd'"))
         derniers = (lignes.groupBy(cle).agg(F.max_by(F.struct(*lignes.columns), "offset").alias("d"))
             .select("d.*"))
         (DeltaTable.forPath(spark, f"{LAC}/silver/{nom}").alias("s")
