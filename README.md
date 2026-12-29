@@ -385,7 +385,7 @@ L'état du flux, mis à jour toutes les 10 secondes. Le premier indicateur passe
 
 ### Le site 3D, pour voir
 
-Les vrais avions, avec leurs minutes restantes, leur porte et leur agent. Un clic sur un avion permet de le suivre. Le direct est affiché avec 75 secondes de retard, le temps du calcul. Le bouton « Rejouer ×10 » repasse le dernier enregistrement, même quand le direct est arrêté.
+Les vrais avions, avec leurs minutes restantes, leur porte et leur agent. Un clic sur un avion permet de le suivre. Le direct est affiché avec 2 minutes 30 de retard, le temps du calcul. Le bouton « Rejouer ×10 » repasse le dernier enregistrement, même quand le direct est arrêté.
 
 ![Avions en approche dans le site 3D](presentation/site.jpg)
 
@@ -527,7 +527,7 @@ Il suit de vrais avions et un faux agent, de la source jusqu'aux écrans. Au der
 | `tests/` | Test de bout en bout |
 | `docs/` | Images de ce README |
 | `presentation/` | Présentation interactive et vidéo |
-| `livrables/` | Rapport, diapositives, fiche de contribution |
+| `livrables/` | Rapport, diapositives, guide, fiches de contribution et de proposition |
 
 `docker-compose.yml` décrit les 13 services. `.env.example` est le modèle du fichier de mots de passe.
 
