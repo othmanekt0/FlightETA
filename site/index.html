@@ -82,14 +82,15 @@ function ajouter(points) {
   }
 }
 
-// 3. Direct (75 s de retard, le temps du calcul) ou rejeu du dernier enregistrement
+// 3. Direct (avec un retard, le temps du calcul) ou rejeu du dernier enregistrement
+const RETARD = 150;  // secondes : à augmenter si le PC est lent
 async function demarrer(nouveau) {
   const moi = ++tour;
   viewer.trackedEntity = undefined;
   avions.forEach(a => viewer.entities.remove(a.entite)); avions = new Map();
   mode = nouveau; publie = 0; annonces = new Set();
   $("direct").className = mode === "direct" ? "actif" : ""; $("rejouer").className = mode === "rejeu" ? "actif" : "";
-  let debut = Date.now() / 1000 - 75; fin = Infinity;
+  let debut = Date.now() / 1000 - RETARD; fin = Infinity;
   if (mode === "rejeu") {
     const [s] = await lire("api/sessions");
     if (moi !== tour) return;
@@ -105,7 +106,7 @@ async function charger(debut, limite, moi = tour) {
     if (moi === tour) { ajouter(points); bilan = b; }
   } catch { if (moi === tour) $("etat").textContent = "Données indisponibles."; }
 }
-setInterval(() => mode === "direct" && charger(Date.now() / 1000 - 240, Infinity), 5000);
+setInterval(() => mode === "direct" && charger(Date.now() / 1000 - RETARD - 165, Infinity), 5000);
 
 // 4. Les panneaux, une fois par seconde
 const ligne = (cellules, m) => { const tr = document.createElement("tr");
