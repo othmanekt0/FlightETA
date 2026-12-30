@@ -396,7 +396,7 @@ Les deux suivent le vol AFR78UC, avec le code de chaque étape. GitHub n'exécut
 - **Vidéo** (moins de 7 minutes) : [`presentation/FlightETA_video.mp4`](presentation/FlightETA_video.mp4). Pour prendre seulement la vidéo, cliquer sur le lien puis sur le bouton de téléchargement.
 - **Présentation interactive** : ouvrir [`presentation/index.html`](presentation/index.html) dans un navigateur, depuis le dossier téléchargé. Les flèches du clavier font avancer. Garder le dossier `presentation/` entier, car la page utilise ses autres fichiers.
 
-Pour aller plus loin : le [rapport](livrables/Rapport_FlightETA.pdf), les [diapositives](livrables/Soutenance_FlightETA.pptx) et la [fiche de contribution](livrables/Fiche_Contribution_FlightETA.pdf).
+Pour aller plus loin : le [rapport](livrables/Rapport_FlightETA.pdf), les [diapositives](livrables/Soutenance_FlightETA.pdf) et la [fiche de proposition](livrables/Fiche_Proposition_FlightETA.pdf).
 
 ## Installer
 
@@ -527,7 +527,7 @@ Il suit de vrais avions et un faux agent, de la source jusqu'aux écrans. Au der
 | `tests/` | Test de bout en bout |
 | `docs/` | Images de ce README |
 | `presentation/` | Présentation interactive et vidéo |
-| `livrables/` | Rapport, diapositives, guide, fiches de contribution et de proposition |
+| `livrables/` | Rapport, diapositives et fiche de proposition |
 
 `docker-compose.yml` décrit les 13 services. `.env.example` est le modèle du fichier de mots de passe.
 
