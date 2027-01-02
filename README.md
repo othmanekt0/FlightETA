@@ -6,117 +6,117 @@
 ![Delta Lake](https://img.shields.io/badge/Delta_Lake-4.0-00ADD4)
 ![Airflow 3](https://img.shields.io/badge/Airflow-3.1-017CEE?logo=apacheairflow&logoColor=white)
 
-**Prédire en direct dans combien de minutes les avions vont atterrir à Paris-CDG, pour que l'équipe au sol soit prête au bon moment.**
+**Predicts live how many minutes remain before each plane lands at Paris-CDG, so the ground crew is ready at the right time.**
 
-Sur deux jours de vols jamais vus, le modèle se trompe en moyenne de **1,02 minute**. Le calcul simple « distance ÷ vitesse » se trompe de **4,90 minutes**.
+On two days of flights it had never seen, the model is off by **1.02 minutes** on average. The simple calculation, distance ÷ speed, is off by **4.90 minutes**.
 
-![Des avions en approche de Paris-CDG dans le site 3D, avec les minutes restantes](docs/demo.gif)
+![Planes approaching Paris-CDG on the 3D site, with the minutes remaining](docs/demo.gif)
 
-*Le site 3D, en rejeu accéléré 10 fois. Les avions sont réels. Les portes et les agents sont fictifs. Vols : adsb.lol (ODbL). Carte : © OpenStreetMap.*
+*The 3D site, replayed 10 times faster. The planes are real. The gates and agents are fictional. Flights: adsb.lol (ODbL). Map: © OpenStreetMap.*
 
-> **In English.** FlightETA predicts, live, how many minutes remain before each aircraft lands at Paris-CDG, so ground crews are ready on time. Real ADS-B positions and a simulated gate schedule (MySQL + Debezium CDC) meet in Kafka. Spark Structured Streaming cleans them through Bronze, Silver and Gold Delta tables, and a gradient-boosted model served from MLflow makes the prediction. On two held-out days the mean error is **1.02 min, versus 4.90 min** for distance ÷ speed. Airflow runs the hourly jobs; Superset, Grafana and a 3D CesiumJS site show the results.
+Student project for the course *Decision Processes in Big Data*, by Othmane TOUITAT KABBAJ, Abderrahmane NAHHAL and Mohammed BARRA. Teacher: Fadwa FATHI.
 
-Projet étudiant de Processus Décisionnel en Big Data, par Othmane TOUITAT KABBAJ, Abderrahmane NAHHAL et Mohammed BARRA. Professeure : Fadwa FATHI.
+## Contents
 
-## Sommaire
-
-- [Le projet en bref](#le-projet-en-bref)
-- [Le problème et la décision](#le-problème-et-la-décision)
+- [In short](#in-short)
+- [The problem and the decision](#the-problem-and-the-decision)
 - [Architecture](#architecture)
-- [Suivre un vrai vol, étape par étape](#suivre-un-vrai-vol-étape-par-étape)
-- [Bronze, Silver et Gold](#bronze-silver-et-gold)
-- [Les technologies](#les-technologies)
-- [Le modèle et ses résultats](#le-modèle-et-ses-résultats)
-- [Qualité des données](#qualité-des-données)
-- [RGPD et sécurité](#rgpd-et-sécurité)
-- [Les écrans](#les-écrans)
-- [Vidéo et présentation](#vidéo-et-présentation)
-- [Installer](#installer)
-- [Lancer](#lancer)
-- [Faire la démonstration](#faire-la-démonstration)
-- [Rejouer Kafka](#rejouer-kafka)
-- [Tester](#tester)
-- [Les dossiers](#les-dossiers)
-- [Répartition du travail](#répartition-du-travail)
-- [Limites](#limites)
-- [Sources et licences](#sources-et-licences)
+- [Follow a real flight, step by step](#follow-a-real-flight-step-by-step)
+- [Bronze, Silver and Gold](#bronze-silver-and-gold)
+- [Technologies](#technologies)
+- [The model and its results](#the-model-and-its-results)
+- [Data quality](#data-quality)
+- [GDPR and security](#gdpr-and-security)
+- [The screens](#the-screens)
+- [Video and presentation](#video-and-presentation)
+- [Install](#install)
+- [Run](#run)
+- [Give the demo](#give-the-demo)
+- [Replay Kafka](#replay-kafka)
+- [Test](#test)
+- [Folders](#folders)
+- [Who did what](#who-did-what)
+- [Limits](#limits)
+- [Sources and licences](#sources-and-licences)
 
-## Le projet en bref
+## In short
 
-1. Toutes les 10 secondes environ, un programme demande la position des avions autour de Paris.
-2. Chaque position est contrôlée, nettoyée et enregistrée.
-3. Un modèle, entraîné sur des vols passés, prédit les minutes avant l'atterrissage.
-4. La prédiction est reliée à une porte et à un agent, grâce au numéro de vol.
-5. Trois écrans montrent le résultat.
+1. About every 10 seconds, a program asks for the position of the planes around Paris.
+2. Each position is checked, cleaned and stored.
+3. A model trained on past flights predicts the minutes before landing.
+4. The prediction is linked to a gate and an agent through the flight number.
+5. Three screens show the result.
 
-| En chiffres | |
+| In figures | |
 |---|---|
-| Vols étudiés pour créer et tester le modèle | 3 330 atterrissages sur 6 jours |
-| Erreur moyenne sur 2 jours jamais vus | 1,02 min, contre 4,90 pour le calcul simple |
-| Délai entre le ciel et l'écran | Environ une minute |
-| Test de bout en bout | 24 vérifications réussies sur 24 |
-| Matériel | Un seul PC, avec 8 Go de mémoire pour Docker |
+| Flights studied to build and test the model | 3,330 landings over 6 days |
+| Average error on 2 days never seen | 1.02 min, against 4.90 for the simple calculation |
+| Delay between the sky and the screen | About one minute |
+| End-to-end test | 24 checks passed out of 24 |
+| Hardware | A single PC, with 8 GB of memory for Docker |
 
-**À savoir avant de lire la suite :** les positions des avions sont réelles. Les portes, les agents et les affectations sont **fictifs**, car le vrai planning d'un aéroport est confidentiel. L'heure d'atterrissage « réelle » est elle-même **estimée**, à environ une minute près.
+**Before you read on:** the plane positions are real. The gates, agents and assignments are **fictional**, because an airport's real schedule is confidential. The "actual" landing time is itself **estimated**, to within about a minute.
 
-## Le problème et la décision
+The code names its tables, fields and files in French. The main ones: `avions` = planes, `vol` = flight, `porte` = gate, `affectation` = assignment, `atterrissage` = landing, `planning` = schedule.
 
-Les bagagistes, les agents de piste et l'accueil doivent être prêts quand l'avion arrive.
+## The problem and the decision
 
-- **Trop tôt**, ils attendent pour rien, alors qu'un autre vol a besoin d'eux.
-- **Trop tard**, les passagers patientent et l'avion repart en retard.
+Baggage handlers, ramp agents and the welcome team must be ready when the plane arrives.
 
-L'horaire affiché ne suffit pas. Un avion peut ralentir, attendre son tour ou faire un détour pour s'aligner sur la piste.
+- **Too early**, they wait for nothing while another flight needs them.
+- **Too late**, the passengers wait and the plane leaves behind schedule.
+
+The published time is not enough. A plane can slow down, wait its turn or take a detour to line up with the runway.
 
 | | |
 |---|---|
-| **Question** | Dans combien de minutes cet avion va-t-il atterrir ? |
-| **Décision aidée** | Quelle équipe envoyer, à quelle porte, et dans quel ordre ? |
-| **Réponse obtenue** | « AFR78UC atterrit dans 12 minutes, agent 1, porte E24. » |
+| **Question** | In how many minutes will this plane land? |
+| **Decision it helps** | Which team to send, to which gate, and in what order? |
+| **Answer** | "AFR78UC lands in 12 minutes, agent 1, gate E24." |
 
 ## Architecture
 
-![Schéma de l'architecture, des sources aux écrans](docs/architecture.png)
+![Architecture diagram, from the sources to the screens](docs/architecture.png)
 
-Il y a deux sources. L'une dit **quand** l'avion arrive, l'autre dit **qui** s'en occupe. Elles se rejoignent dans Kafka, puis Spark les réunit grâce au numéro de vol.
+There are two sources. One says **when** the plane arrives, the other says **who** takes care of it. They meet in Kafka, then Spark joins them through the flight number.
 
-Le projet combine deux idées :
+The project combines two ideas:
 
-- **L'architecture Kappa** : toutes les données en direct passent par un seul chemin, avec un seul code de nettoyage. Si une règle change, on relit les messages gardés dans Kafka. L'autre solution, appelée Lambda, demande deux codes : un pour le direct et un pour l'historique.
-- **L'architecture médaillon** : les données sont rangées en trois couches, de la plus brute à la plus utile. Ce sont Bronze, Silver et Gold.
+- **The Kappa architecture**: all live data follows a single path, with a single cleaning code. If a rule changes, the messages kept in Kafka are read again. The alternative, called Lambda, needs two codes: one for live data and one for history.
+- **The medallion architecture**: the data is stored in three layers, from the rawest to the most useful. These are Bronze, Silver and Gold.
 
-Une exception : les 6 jours qui servent à l'entraînement sont lus dans des fichiers, pas dans Kafka. Ils passent par le même filtre de vie privée et les mêmes conversions d'unités.
+One exception: the 6 days used for training are read from files, not from Kafka. They go through the same privacy filter and the same unit conversions.
 
-## Suivre un vrai vol, étape par étape
+## Follow a real flight, step by step
 
-Voici le parcours réel du vol **AFR78UC**, un Airbus A320 d'Air France, le 28 décembre 2026. Les heures sont en UTC. Seuls la porte et l'agent sont fictifs. Dans les extraits de code, `...` remplace une partie coupée.
+Here is the real journey of flight **AFR78UC**, an Air France Airbus A320, on 28 December 2026. Times are in UTC. Only the gate and the agent are fictional. In the code extracts, `...` replaces a part that was cut.
 
-| Heure | Ce qui se passe |
+| Time | What happens |
 |---|---|
-| 12:05:43 | Le simulateur donne au vol la porte E22 et l'agent 1, puis change la porte pour E24 |
-| 12:05:44 | Debezium envoie ces deux changements dans Kafka |
-| 12:06:02 | L'avion est vu à 67,4 km de CDG |
-| Juste après | Le modèle prédit **12,6 minutes** |
-| 12:18:31 | Atterrissage détecté, soit **12,5 minutes** après la position |
+| 12:05:43 | The simulator gives the flight gate E22 and agent 1, then changes the gate to E24 |
+| 12:05:44 | Debezium sends both changes to Kafka |
+| 12:06:02 | The plane is seen 67.4 km from CDG |
+| Just after | The model predicts **12.6 minutes** |
+| 12:18:31 | Landing detected, **12.5 minutes** after that position |
 
-### 1. Demander où sont les avions
+### 1. Ask where the planes are
 
-`avions.py` interroge l'API adsb.lol, un service en ligne gratuit. Il garde les avions de ligne à moins de 185 km de CDG et écarte les avions privés et militaires.
+`avions.py` queries the adsb.lol API, a free online service. It keeps the airliners less than 185 km from CDG and discards private and military aircraft.
 
 ```python
 # ingestion/avions.py
 avions = [a for a in reponse.json()["ac"] if vol_de_ligne(a)]
 ```
 
-Pour notre vol, l'API répond, entre autres :
+For our flight, the API answers, among other things:
 
 ```json
 { "hex": "392af2", "flight": "AFR78UC ", "t": "A320", "alt_baro": 9700, "gs": 261.2, "baro_rate": -1088, "dst": 36.386 }
 ```
 
-### 2. Envoyer la position dans Kafka
+### 2. Send the position to Kafka
 
-Kafka est une boîte aux lettres qui garde les messages dans l'ordre. Le programme ajoute la source et l'heure, puis envoie le message.
+Kafka is a letterbox that keeps messages in order. The program adds the source and the time, then sends the message.
 
 ```python
 # ingestion/avions.py
@@ -124,20 +124,20 @@ message = {"source": "adsb.lol", "recu_a": datetime.now(timezone.utc).isoformat(
 kafka.produce("avions.positions", key=a["hex"], value=json.dumps(message))
 ```
 
-La clé `hex` est l'identifiant de l'avion. Grâce à elle, les positions d'un même avion restent dans l'ordre. Ici, le message est rangé dans la partition 0 (une partie de la boîte aux lettres), avec le numéro 6230.
+The key, `hex`, identifies the plane. Thanks to it, the positions of one plane stay in order. Here, the message goes into partition 0 (one section of the letterbox), with number 6230.
 
-### 3. Suivre le planning
+### 3. Follow the schedule
 
-`planning.py` joue le rôle de l'employé de l'aéroport. Quand un avion descend, il lui donne une porte et un agent au hasard, dans une base MySQL. Une fois sur dix, il tire ensuite une nouvelle porte.
+`planning.py` plays the part of the airport employee. When a plane descends, it assigns a random gate and agent in a MySQL database. One time in ten, it then draws a new gate.
 
 ```python
 # ingestion/planning.py
 sql.execute("INSERT INTO affectations (vol, porte, agent_id, statut) VALUES (%s, %s, %s, 'PREVUE')",
             (vol, random.choice(PORTES), random.randint(1, 3)))
-if random.random() < 0.1:  # parfois, la porte change
+if random.random() < 0.1:  # sometimes the gate changes
 ```
 
-Debezium lit le journal de MySQL et envoie chaque changement dans Kafka, avec l'état avant et après. Cette méthode s'appelle le CDC (*Change Data Capture*, capture des changements).
+Debezium reads the MySQL log and sends each change to Kafka, with the state before and after. This method is called CDC (*Change Data Capture*).
 
 ```json
 { "op": "u",
@@ -145,20 +145,20 @@ Debezium lit le journal de MySQL et envoie chaque changement dans Kafka, avec l'
   "after":  { "affectation_id": 167, "vol": "AFR78UC", "porte": "E24", "agent_id": 1, "statut": "PREVUE" } }
 ```
 
-`"op": "u"` veut dire *update* : une modification.
+`"op": "u"` means *update*.
 
-### 4. Tout copier dans Bronze
+### 4. Copy everything to Bronze
 
-Spark lit Kafka et copie chaque message sans le changer. Si le nettoyage contient une erreur, on pourra repartir de cette copie.
+Spark reads Kafka and copies each message without changing it. If the cleaning contains a mistake, we can start again from this copy.
 
 ```python
 # spark/bronze_silver.py
 .selectExpr("topic", "CAST(value AS STRING) AS valeur", "partition", "offset", "current_timestamp() AS ingere_a")
 ```
 
-### 5. Contrôler et nettoyer pour Silver
+### 5. Check and clean for Silver
 
-Spark ouvre le message et convertit les unités. Great Expectations contrôle ensuite chaque ligne, puis Spark enlève les doublons.
+Spark opens the message and converts the units. Great Expectations then checks each row, and Spark removes the duplicates.
 
 ```python
 # spark/bronze_silver.py
@@ -166,13 +166,13 @@ Spark ouvre le message et convertit les unités. Great Expectations contrôle en
 "gs * 1.852 AS vitesse_kmh", "baro_rate * 0.3048 AS montee_m_min", "dst * 1.852 AS distance_km"))
 ```
 
-| Reçu | Dans Silver |
+| Received | In Silver |
 |---|---|
-| 9 700 pieds | 2 957 m |
-| 261,2 nœuds | 484 km/h |
-| 36,386 milles nautiques | 67,4 km |
+| 9,700 feet | 2,957 m |
+| 261.2 knots | 484 km/h |
+| 36.386 nautical miles | 67.4 km |
 
-Une position **s'ajoute** aux précédentes, car on veut tout le trajet. Une affectation **remplace** l'ancienne, car seule la porte actuelle compte : E24 remplace E22.
+A position is **added** to the previous ones, because we want the whole path. An assignment **replaces** the old one, because only the current gate matters: E24 replaces E22.
 
 ```python
 # spark/bronze_silver.py
@@ -180,9 +180,9 @@ Une position **s'ajoute** aux précédentes, car on veut tout le trajet. Une aff
 .whenNotMatchedInsertAll("n.op <> 'd'").execute())
 ```
 
-### 6. Prédire
+### 6. Predict
 
-Chaque nouvelle position passe dans le modèle. Spark ajoute ensuite la porte et l'agent.
+Each new position goes through the model. Spark then adds the gate and the agent.
 
 ```python
 # spark/prediction.py
@@ -191,20 +191,20 @@ MODELE = mlflow.spark.load_model("models:/flighteta@production")
 .join(planning, "vol", "left")
 ```
 
-Une prédiction est affichée seulement si l'avion vole à moins de 4 000 m et descend.
+A prediction is only shown if the plane is below 4,000 m and descending.
 
-| Heure | Distance | Prédit | Constaté | Calcul simple |
+| Time | Distance | Predicted | Observed | Simple calculation |
 |---|---|---|---|---|
-| 12:06:02 | 67,4 km | **12,6 min** | 12,5 min | 8,4 min |
-| 12:08:29 | 53,4 km | **11,1 min** | 10,0 min | 7,0 min |
-| 12:12:31 | 32,4 km | **6,0 min** | 6,0 min | 5,0 min |
-| 12:16:45 | 8,9 km | **1,8 min** | 1,8 min | 2,1 min |
+| 12:06:02 | 67.4 km | **12.6 min** | 12.5 min | 8.4 min |
+| 12:08:29 | 53.4 km | **11.1 min** | 10.0 min | 7.0 min |
+| 12:12:31 | 32.4 km | **6.0 min** | 6.0 min | 5.0 min |
+| 12:16:45 | 8.9 km | **1.8 min** | 1.8 min | 2.1 min |
 
-Avec le calcul simple, l'équipe serait arrivée environ quatre minutes trop tôt.
+With the simple calculation, the team would have arrived about four minutes too early.
 
-### 7. Détecter l'atterrissage et compter dans Gold
+### 7. Detect the landing and count in Gold
 
-Aucun message ne dit « l'avion s'est posé ». On le déduit : l'avion est bas, proche, aligné sur les pistes et il descend. Puis on ne le voit plus en vol pendant 30 minutes.
+No message says "the plane has landed". We deduce it: the plane is low, close, lined up with the runways and descending. Then it is not seen in flight for 30 minutes.
 
 ```sql
 -- spark/regles.py
@@ -212,213 +212,213 @@ WHERE altitude_m < 600 AND distance_km < 12 AND montee_m_min < 0 AND abs(cap % 1
   AND (suivante IS NULL OR suivante > position_a + INTERVAL 30 MINUTES)
 ```
 
-Gold calcule ensuite un **cube** : le nombre d'atterrissages par heure, par compagnie et par type d'avion, avec tous les totaux.
+Gold then computes a **cube**: the number of landings per hour, per airline and per aircraft type, with every total.
 
 ```sql
 -- spark/gold.py
 GROUP BY CUBE (date_trunc('hour', atterri_a), compagnie, type)
 ```
 
-### 8. Afficher
+### 8. Display
 
-Les résultats sont copiés dans une petite base MySQL, appelée base de service. Superset, Grafana et le site 3D la lisent, sans pouvoir la modifier.
+The results are copied into a small MySQL database, called the serving database. Superset, Grafana and the 3D site read it, but cannot change it.
 
-## Bronze, Silver et Gold
+## Bronze, Silver and Gold
 
-| Couche | Contenu | Pourquoi |
+| Layer | Contents | Why |
 |---|---|---|
-| **Bronze** | Les messages bruts, avec leur origine et leur heure d'arrivée | Pouvoir tout recalculer en cas d'erreur |
-| **Silver** | Positions, agents et affectations : lignes contrôlées, bonnes unités, sans doublon | Une base propre pour le modèle et les calculs |
-| **Gold** | Atterrissages, prédictions, approches, cube, évaluation | Des tables prêtes à lire |
-| **Quarantaine** (à part) | Les lignes refusées, avec la règle non respectée | Comprendre l'erreur sans bloquer les autres lignes |
+| **Bronze** | The raw messages, with their origin and arrival time | To recompute everything if there is a mistake |
+| **Silver** | Positions, agents and assignments: checked rows, right units, no duplicates | A clean base for the model and the calculations |
+| **Gold** | Landings, predictions, approaches, cube, evaluation | Tables ready to read |
+| **Quarantine** (kept apart) | The refused rows, with the rule they broke | To understand the error without blocking the other rows |
 
 <details>
-<summary><b>Le détail des 10 tables</b></summary>
+<summary><b>The 10 tables in detail</b></summary>
 
-| Table | Contenu | Vient de | Conservation |
+| Table | Contents | Comes from | Kept for |
 |---|---|---|---|
-| `bronze` | Messages bruts, tels que reçus | Kafka | 30 jours |
-| `quarantaine` | Lignes refusées, avec la règle | `bronze` | 30 jours |
-| `silver/positions` | Positions propres, sans doublon | `bronze` | 30 jours |
-| `silver/agents` | Numéro et métier des agents, sans nom ni contact | `bronze` | Jusqu'à l'effacement |
-| `silver/affectations` | État actuel du planning | `bronze` | Jusqu'à l'effacement |
-| `gold/predictions` | Minutes prédites avant l'atterrissage | `silver/positions` et modèle | 30 jours |
-| `gold/atterrissages` | Atterrissages détectés | `silver/positions` | Recalculé |
-| `gold/approches` | Avions en approche, avec porte et agent | Prédictions et planning | Recalculé |
-| `gold/cube_atterrissages` | Atterrissages par heure, compagnie et type | `gold/atterrissages` | Recalculé |
-| `gold/evaluation` | Prédiction comparée à l'atterrissage | Prédictions et atterrissages | Recalculé |
+| `bronze` | Raw messages, as received | Kafka | 30 days |
+| `quarantaine` | Refused rows, with the rule | `bronze` | 30 days |
+| `silver/positions` | Clean positions, no duplicates | `bronze` | 30 days |
+| `silver/agents` | Number and job of the agents, no name or contact details | `bronze` | Until erased |
+| `silver/affectations` | Current state of the schedule | `bronze` | Until erased |
+| `gold/predictions` | Predicted minutes before landing | `silver/positions` and model | 30 days |
+| `gold/atterrissages` | Detected landings | `silver/positions` | Recomputed |
+| `gold/approches` | Planes on approach, with gate and agent | Predictions and schedule | Recomputed |
+| `gold/cube_atterrissages` | Landings per hour, airline and type | `gold/atterrissages` | Recomputed |
+| `gold/evaluation` | Prediction compared with the landing | Predictions and landings | Recomputed |
 
-Le même catalogue, avec chaque colonne expliquée, est consultable sur le site 3D.
+The same catalogue, with every column explained, can be browsed on the 3D site.
 
 </details>
 
-## Les technologies
+## Technologies
 
-| Outil | Son rôle ici | Ce qu'il apporte |
+| Tool | Its role here | What it brings |
 |---|---|---|
-| **Docker Compose** | Lance les 13 services avec une commande | La même installation sur chaque PC |
-| **Kafka** | Reçoit les messages et les garde 7 jours | Si Spark s'arrête, les messages attendent. On peut aussi tout relire |
-| **Debezium** | Envoie chaque changement de MySQL dans Kafka | Voit tout, même les suppressions, sans interroger les tables |
-| **Spark** | Copie, nettoie, entraîne et prédit | Un seul outil pour le direct et l'historique. Peut s'étendre à plusieurs machines |
-| **Delta Lake** | Range Bronze, Silver et Gold | Permet de modifier et de supprimer des lignes de façon sûre |
-| **Great Expectations** | Contrôle les lignes à l'entrée de Silver | Des règles lisibles, et la liste des lignes fausses |
-| **MLlib** | Entraîne le modèle | La bibliothèque de Machine Learning de Spark, donc rien à ajouter |
-| **MLflow** | Note chaque entraînement et garde les modèles | On sait toujours quel modèle est utilisé |
-| **Airflow** | Lance les calculs chaque heure, dans l'ordre | Un échec arrête la suite et reste visible |
-| **MySQL** | Contient le planning fictif et la base de service | Une source réaliste, et des écrans rapides |
-| **Superset** | Tableau de bord métier | Aide à décider |
-| **Grafana** | Surveillance en direct | Montre tout de suite si le flux s'arrête |
-| **CesiumJS** | Affiche les avions en 3D dans le navigateur | Rend le résultat facile à comprendre |
+| **Docker Compose** | Starts the 13 services with one command | The same installation on every PC |
+| **Kafka** | Receives the messages and keeps them for 7 days | If Spark stops, the messages wait. Everything can also be read again |
+| **Debezium** | Sends each MySQL change to Kafka | Sees everything, even deletions, without querying the tables |
+| **Spark** | Copies, cleans, trains and predicts | One tool for live data and history. Can grow to several machines |
+| **Delta Lake** | Stores Bronze, Silver and Gold | Rows can be changed and deleted safely |
+| **Great Expectations** | Checks the rows entering Silver | Readable rules, and the list of wrong rows |
+| **MLlib** | Trains the model | Spark's own machine learning library, so nothing to add |
+| **MLflow** | Records each training and keeps the models | We always know which model is in use |
+| **Airflow** | Runs the calculations every hour, in order | A failure stops what follows and stays visible |
+| **MySQL** | Holds the fictional schedule and the serving database | A realistic source, and fast screens |
+| **Superset** | Business dashboard | Helps to decide |
+| **Grafana** | Live monitoring | Shows at once if the stream stops |
+| **CesiumJS** | Shows the planes in 3D in the browser | Makes the result easy to understand |
 
 <details>
-<summary><b>Ce qu'Airflow fait chaque heure</b></summary>
+<summary><b>What Airflow does every hour</b></summary>
 
 ```python
 # dags/flighteta.py
 ingestion >> gold >> controle >> conservation >> modele
 ```
 
-1. **Vérifier l'ingestion** : Debezium fonctionne-t-il ?
-2. **Calculer Gold**, le catalogue et la base de service.
-3. **Contrôler Gold** : le total du cube est-il égal au nombre d'atterrissages ? L'erreur du modèle est-elle inférieure à 3 minutes ?
-4. **Appliquer le RGPD** : effacer les données de plus de 30 jours.
-5. **Réentraîner le modèle** : seulement le dimanche à 3 h (UTC), ou à la demande.
+1. **Check the ingestion**: is Debezium working?
+2. **Compute Gold**, the catalogue and the serving database.
+3. **Check Gold**: is the cube total equal to the number of landings? Is the model's error below 3 minutes?
+4. **Apply the GDPR**: erase data older than 30 days.
+5. **Retrain the model**: only on Sundays at 3 am (UTC), or on demand.
 
-Une tâche qui échoue est relancée une fois. Si elle échoue encore, les suivantes ne partent pas.
+A task that fails is retried once. If it fails again, the next ones do not start.
 
-Bronze, Silver et la prédiction ne dépendent pas d'Airflow : ils tournent en continu dans Spark.
+Bronze, Silver and the prediction do not depend on Airflow: they run continuously in Spark.
 
 </details>
 
-## Le modèle et ses résultats
+## The model and its results
 
-**Ce qu'il apprend.** Un exemple est une position d'avion et sa réponse : le nombre de minutes avant l'atterrissage. Le modèle apprend sur 4 jours (104 053 exemples). Il est testé sur 2 autres jours, qu'il n'a jamais vus (54 296 exemples).
+**What it learns.** An example is a plane position and its answer: the number of minutes before landing. The model learns from 4 days (104,053 examples). It is tested on 2 other days it has never seen (54,296 examples).
 
-**Ce qu'il regarde.** Huit informations : la distance, l'altitude, la vitesse, la montée ou la descente, la position à l'est et au nord de CDG, et la direction de l'avion (en deux valeurs).
+**What it looks at.** Eight pieces of information: distance, altitude, speed, climb or descent, position east and north of CDG, and the plane's heading (as two values).
 
-**Comment il marche.** Il enchaîne 40 petits arbres de décision. Chaque arbre corrige les erreurs des précédents. Cette méthode s'appelle *Gradient-Boosted Trees*.
+**How it works.** It chains 40 small decision trees. Each tree corrects the errors of the previous ones. This method is called *Gradient-Boosted Trees*.
 
 ```python
 # spark/entrainement.py
 modele = GBTRegressor(featuresCol="x", labelCol="minutes", predictionCol="prediction", maxIter=40, seed=42)
 ```
 
-### Résultats
+### Results
 
-| Erreur moyenne | Distance ÷ vitesse | Notre modèle |
+| Average error | Distance ÷ speed | Our model |
 |---|---|---|
-| **2 jours de test jamais vus** | 4,90 min | **1,02 min** |
-| Ces mêmes jours, 10 dernières minutes de vol | 1,08 min | **0,33 min** |
-| En direct (56 vols, 1 650 prédictions) | 2,27 min | **0,51 min** |
+| **2 test days never seen** | 4.90 min | **1.02 min** |
+| Same days, last 10 minutes of flight | 1.08 min | **0.33 min** |
+| Live (56 flights, 1,650 predictions) | 2.27 min | **0.51 min** |
 
-**Le chiffre à retenir est 1,02 minute.** Il porte sur plus d'un millier de vols et sur les deux sens d'atterrissage. Le chiffre du direct est plus bas surtout parce que les avions suivis étaient déjà proches.
+**The figure to remember is 1.02 minutes.** It covers more than a thousand flights and both landing directions. The live figure is lower mostly because the planes followed were already close.
 
-Le calcul simple suppose une ligne droite à vitesse constante. Le modèle a appris que l'avion ralentit et contourne l'aéroport pour s'aligner sur la piste.
+The simple calculation assumes a straight line at constant speed. The model has learned that the plane slows down and goes around the airport to line up with the runway.
 
 <details>
-<summary><b>Les 6 jours, le choix des réglages et la fiabilité de la référence</b></summary>
+<summary><b>The 6 days, the choice of settings and how reliable the reference is</b></summary>
 
-Les avions se posent face au vent. Selon le vent, ils se posent vers l'est ou vers l'ouest, et le trajet change complètement. Nous avons donc pris trois jours de chaque sens.
+Planes land facing the wind. Depending on the wind, they land towards the east or the west, and the path changes completely. So we took three days in each direction.
 
-| Jour (2026) | Sens | Atterrissages | Rôle |
+| Day (2026) | Direction | Landings | Role |
 |---|---|---|---|
-| 4 novembre | Vers l'est | 590 | Entraînement |
-| 12 novembre | Vers l'est | 601 | Entraînement |
-| 25 novembre | Vers l'est | 547 | Test |
-| 25 décembre | Vers l'ouest | 484 | Entraînement |
-| 26 décembre | Vers l'ouest | 545 | Entraînement |
-| 27 décembre | Vers l'ouest | 563 | Test |
+| 4 November | Eastward | 590 | Training |
+| 12 November | Eastward | 601 | Training |
+| 25 November | Eastward | 547 | Test |
+| 25 December | Westward | 484 | Training |
+| 26 December | Westward | 545 | Training |
+| 27 December | Westward | 563 | Test |
 
-**Réglages.** La profondeur des arbres (5 ou 7) est choisie en découpant les jours d'entraînement en trois parties. La valeur 7 est retenue. Toutes les positions d'un même vol restent dans la même partie, pour ne pas évaluer le modèle sur un vol qu'il connaît déjà.
+**Settings.** The depth of the trees (5 or 7) is chosen by splitting the training days into three parts. The value 7 was kept. All the positions of one flight stay in the same part, so the model is never evaluated on a flight it already knows.
 
-**Mise en production.** Un nouveau modèle remplace l'ancien seulement si son erreur est inférieure ou égale.
+**Going to production.** A new model replaces the old one only if its error is lower or equal.
 
-**Fiabilité de la référence.** L'heure d'atterrissage est calculée avec la dernière distance et la dernière vitesse connues. Elle a été comparée à 356 avions captés en train de rouler sur la piste : l'écart va de −25 à +64 secondes. Le modèle ne peut pas être plus précis que cette référence.
+**Reliability of the reference.** The landing time is computed from the last known distance and speed. It was compared with 356 planes detected while rolling on the runway: the gap ranges from −25 to +64 seconds. The model cannot be more precise than this reference.
 
 </details>
 
-## Qualité des données
+## Data quality
 
-Neuf règles sont appliquées à l'entrée de Silver :
+Nine rules are applied to the rows entering Silver:
 
-| Données | Règles |
+| Data | Rules |
 |---|---|
-| Avions | Latitude, altitude, vitesse et distance obligatoires (4 règles) |
-| Avions | Altitude entre −500 et 15 000 m, vitesse entre 0 et 1 300 km/h, distance entre 0 et 190 km (3 règles) |
-| Planning | Porte obligatoire, et statut parmi `PREVUE`, `EN_COURS`, `TERMINEE` (2 règles) |
+| Planes | Latitude, altitude, speed and distance required (4 rules) |
+| Planes | Altitude between −500 and 15,000 m, speed between 0 and 1,300 km/h, distance between 0 and 190 km (3 rules) |
+| Schedule | Gate required, and status among `PREVUE` (planned), `EN_COURS` (in progress), `TERMINEE` (finished) (2 rules) |
 
 ```python
 # spark/qualite.py
 gxe.ExpectColumnValuesToBeBetween(column="altitude_m", min_value=-500, max_value=15000),
 ```
 
-Une ligne fausse part en quarantaine, avec la règle non respectée. Les autres lignes continuent : un avion mal reçu ne bloque pas les cent autres.
+A wrong row goes to quarantine, with the rule it broke. The other rows carry on: one badly received plane does not block the hundred others.
 
-Ces contrôles ont révélé une erreur dans notre propre code : une altitude absente devenait 0, comme si l'avion était au sol. Nous l'avons corrigée, puis nous avons recalculé Silver depuis Bronze.
+These checks revealed a mistake in our own code: a missing altitude became 0, as if the plane were on the ground. We fixed it, then recomputed Silver from Bronze.
 
-## RGPD et sécurité
+## GDPR and security
 
-Le RGPD est la loi européenne qui protège les données personnelles. Les agents sont fictifs, mais ils sont traités comme de vraies personnes.
+The GDPR is the European law that protects personal data. The agents are fictional, but they are treated as real people.
 
-| Risque | Protection |
+| Risk | Protection |
 |---|---|
-| Un avion privé révèle les déplacements d'une personne | Avions privés et militaires écartés avant Kafka |
-| Nom, email et téléphone des agents | Exclus par Debezium : ils ne quittent jamais MySQL |
-| Données gardées trop longtemps | 30 jours dans les tables de positions et de messages, 7 jours dans Kafka |
-| Un agent demande l'effacement | Suppression dans MySQL, puis une commande pour le reste |
+| A private plane reveals a person's movements | Private and military aircraft discarded before Kafka |
+| Name, email and phone number of the agents | Excluded by Debezium: they never leave MySQL |
+| Data kept too long | 30 days in the position and message tables, 7 days in Kafka |
+| An agent asks to be erased | Deletion in MySQL, then one command for the rest |
 
-L'effacement n'est pas instantané partout. Le **numéro** de l'agent, sans son nom, reste environ 7 jours dans Kafka et dans les anciennes versions des fichiers. Un rejeu lancé pendant ce délai fait réapparaître ces lignes : il faut alors relancer l'effacement.
+Erasure is not instant everywhere. The agent's **number**, without the name, stays about 7 days in Kafka and in the old versions of the files. A replay started during that time brings those rows back: the erasure then has to be run again.
 
-**Sécurité :**
+**Security:**
 
-- Toutes les pages web sont accessibles depuis ce PC seulement (adresse `127.0.0.1`).
-- Les mots de passe sont dans un fichier `.env`, qui n'est jamais envoyé sur Git.
-- Les écrans utilisent un compte en lecture seule, qui ne voit pas la table des agents.
+- Every web page is reachable from this PC only (address `127.0.0.1`).
+- The passwords are in a `.env` file, which is never sent to Git.
+- The screens use a read-only account that cannot see the agents table.
 
-Pour une vraie mise en production, il faudrait ajouter le chiffrement des échanges, des comptes personnels sur Airflow, Grafana et MLflow, et un compte Debezium limité à la lecture.
+A real production setup would also need encrypted traffic, personal accounts on Airflow, Grafana and MLflow, and a read-only Debezium account.
 
-## Les écrans
+## The screens
 
-### Superset, pour décider
+### Superset, to decide
 
-Les heures chargées, les compagnies, l'erreur du modèle, et surtout les vols en approche sans équipe.
+The busy hours, the airlines, the model's error, and above all the flights on approach without a team.
 
-![Tableau de bord métier dans Superset](presentation/superset.jpg)
+![Business dashboard in Superset](presentation/superset.jpg)
 
-### Grafana, pour surveiller
+### Grafana, to monitor
 
-L'état du flux, mis à jour toutes les 10 secondes. Le premier indicateur passe au rouge si le flux s'arrête.
+The state of the stream, updated every 10 seconds. The first indicator turns red if the stream stops.
 
-![Surveillance en direct dans Grafana](presentation/grafana.jpg)
+![Live monitoring in Grafana](presentation/grafana.jpg)
 
-### Le site 3D, pour voir
+### The 3D site, to see
 
-Les vrais avions, avec leurs minutes restantes, leur porte et leur agent. Un clic sur un avion permet de le suivre. Le direct est affiché avec 2 minutes 30 de retard, le temps du calcul. Le bouton « Rejouer ×10 » repasse le dernier enregistrement, même quand le direct est arrêté.
+The real planes, with their remaining minutes, gate and agent. Click a plane to follow it. The live view runs 2 minutes 30 behind, the time needed for the calculation. The replay button plays the last recording at ×10, even when the live stream is off.
 
-![Avions en approche dans le site 3D](presentation/site.jpg)
+![Planes on approach on the 3D site](presentation/site.jpg)
 
-## Vidéo et présentation
+## Video and presentation
 
-Les deux suivent le vol AFR78UC, avec le code de chaque étape. GitHub n'exécute pas les pages HTML : il faut d'abord **télécharger le projet** (bouton vert **Code**, puis **Download ZIP**, ou `git clone`).
+Both follow flight AFR78UC, with the code of each step, in French. GitHub does not run HTML pages, so **download the project** first (green **Code** button, then **Download ZIP**, or `git clone`).
 
-- **Vidéo** (moins de 7 minutes) : [`presentation/FlightETA_video.mp4`](presentation/FlightETA_video.mp4). Pour prendre seulement la vidéo, cliquer sur le lien puis sur le bouton de téléchargement.
-- **Présentation interactive** : ouvrir [`presentation/index.html`](presentation/index.html) dans un navigateur, depuis le dossier téléchargé. Les flèches du clavier font avancer. Garder le dossier `presentation/` entier, car la page utilise ses autres fichiers.
+- **Video** (under 7 minutes): [`presentation/FlightETA_video.mp4`](presentation/FlightETA_video.mp4). To get the video only, click the link then the download button.
+- **Interactive presentation**: open [`presentation/index.html`](presentation/index.html) in a browser, from the downloaded folder. Use the arrow keys to move forward. Keep the whole `presentation/` folder, because the page uses its other files.
 
-Pour aller plus loin : le [rapport](livrables/Rapport_FlightETA.pdf), les [diapositives](livrables/Soutenance_FlightETA.pdf) et la [fiche de proposition](livrables/Fiche_Proposition_FlightETA.pdf).
+Going further, in French as submitted: the [report](livrables/Rapport_FlightETA.pdf), the [slides](livrables/Soutenance_FlightETA.pdf) and the [proposal](livrables/Fiche_Proposition_FlightETA.pdf).
 
-## Installer
+## Install
 
-À faire une seule fois.
+Only once.
 
-**Prérequis :** Docker Desktop avec 8 Go de mémoire, et environ 40 Go libres sur le disque. Python 3 est utile seulement pour le test.
+**You need** Docker Desktop with 8 GB of memory, and about 40 GB free on disk. Python 3 is only needed for the test.
 
-**1.** Télécharger le projet et ouvrir un terminal dans son dossier.
+**1.** Download the project and open a terminal in its folder.
 
-**2.** Copier `.env.example` en `.env` et y choisir les mots de passe.
+**2.** Copy `.env.example` to `.env` and choose the passwords in it.
 
-**3.** Télécharger l'historique et entraîner le modèle. Les 6 jours représentent environ 20 Go à télécharger ; seuls 120 Mo sont gardés.
+**3.** Download the history and train the model. The 6 days are about 20 GB to download; only 120 MB are kept.
 
-> Ces commandes sont écrites pour PowerShell, Git Bash ou Linux, pas pour l'invite de commandes `cmd`.
+> These commands are written for PowerShell, Git Bash or Linux, not for the `cmd` prompt.
 
 ```
 docker compose up -d --build mlflow
@@ -426,155 +426,155 @@ docker compose run --rm --no-deps avions sh -c 'for j in 2026.11.04 2026.11.12 2
 docker compose run --rm spark /opt/spark/bin/spark-submit /app/entrainement.py
 ```
 
-## Lancer
+## Run
 
 ```
 docker compose --profile direct up -d --build
 ```
 
-Attendre environ 3 minutes. Le tableau de bord Superset apparaît après le premier calcul de Gold.
+Wait about 3 minutes. The Superset dashboard appears after the first Gold calculation.
 
-| Page | Adresse |
+| Page | Address |
 |---|---|
-| Site 3D et catalogue de données | http://localhost:8095 |
-| Superset (compte `admin`, mot de passe dans `.env`) | http://localhost:8093 |
+| 3D site and data catalogue | http://localhost:8095 |
+| Superset (account `admin`, password in `.env`) | http://localhost:8093 |
 | Grafana | http://localhost:8094 |
 | Airflow | http://localhost:8092 |
 | MLflow | http://localhost:8091 |
-| Kafka UI (pour voir les messages) | http://localhost:8090 |
+| Kafka UI (to see the messages) | http://localhost:8090 |
 
-adsb.lol autorise 500 appels par jour, soit **environ 80 minutes de direct**. Couper le direct dès qu'il ne sert plus :
+adsb.lol allows 500 calls a day, which is **about 80 minutes live**. Stop the live stream as soon as you no longer need it:
 
 ```
 docker compose stop avions planning
 ```
 
-Tout arrêter sans perdre les données :
+Stop everything without losing data:
 
 ```
 docker compose --profile direct down
 ```
 
-## Faire la démonstration
+## Give the demo
 
-Les commandes de cette partie sont à lancer dans PowerShell, Git Bash ou Linux.
+Run the commands in this section in PowerShell, Git Bash or Linux.
 
-**Changer une porte.** La première ligne ouvre MySQL, la deuxième se tape dedans (`exit` pour sortir). Le changement apparaît dans Kafka UI, topic `cdc.aeroport.affectations` :
+**Change a gate.** The first line opens MySQL, the second is typed inside it (`exit` to leave). The change appears in Kafka UI, topic `cdc.aeroport.affectations`:
 
 ```
 docker compose exec mysql sh -c 'mysql -udebezium -p$MYSQL_PASSWORD aeroport'
 UPDATE affectations SET porte = 'F31' WHERE vol = 'AFR23M';
 ```
 
-**Calculer Gold** sans attendre l'heure suivante :
+**Compute Gold** without waiting for the next hour:
 
 ```
 docker compose exec airflow airflow dags trigger flighteta
 ```
 
-**Droit à l'effacement.** Supprimer l'agent et ses affectations dans MySQL, attendre une minute, puis (ici pour l'agent 3) :
+**Right to erasure.** Delete the agent and their assignments in MySQL, wait one minute, then (here for agent 3):
 
 ```
 docker compose exec spark /opt/spark/bin/spark-submit /app/rgpd.py 3
 ```
 
-## Rejouer Kafka
+## Replay Kafka
 
-C'est l'intérêt de l'architecture Kappa : relire tout Kafka avec une nouvelle règle, dans un autre dossier, sans toucher à la production. Ici, on garde seulement les avions à moins de 100 km, au lieu de 190.
+This is the point of the Kappa architecture: read all of Kafka again with a new rule, in another folder, without touching production. Here, we keep only the planes less than 100 km away, instead of 190.
 
 ```
 docker compose run --rm --no-deps -e LAC=/lake/rejeu -e DISTANCE_MAX=100 spark /opt/spark/bin/spark-submit /app/bronze_silver.py
 ```
 
-| Positions dans Silver, lors de notre essai | Nombre |
+| Positions in Silver, in our test | Number |
 |---|---|
-| En production | 36 065 |
-| Après un rejeu avec la même règle | 36 065 |
-| Après un rejeu avec la nouvelle règle | 20 049 |
+| In production | 36,065 |
+| After a replay with the same rule | 36,065 |
+| After a replay with the new rule | 20,049 |
 
-Le rejeu est long (15 à 45 minutes selon la charge du PC). Le lancer avant la démonstration, avec `docker compose stop spark airflow` pour libérer la mémoire. Pour refaire un rejeu, effacer d'abord le précédent :
+The replay is long (15 to 45 minutes depending on how busy the PC is). Run it before the demo, with `docker compose stop spark airflow` to free the memory. To replay again, erase the previous one first:
 
 ```
 docker compose run --rm --no-deps spark rm -rf /lake/rejeu
 ```
 
-Kafka garde les messages 7 jours. Au-delà, il faut repartir de Bronze, qui garde 30 jours.
+Kafka keeps the messages for 7 days. Beyond that, start again from Bronze, which keeps 30 days.
 
-## Tester
+## Test
 
-**Tests rapides.** Environ une minute, sans Docker ni Internet après l'installation. Il faut Python 3.10 à 3.12 et Java 17. GitHub les lance à chaque envoi de code.
+**Quick tests.** About one minute, without Docker, and without Internet once installed. You need Python 3.10 to 3.12 and Java 17. GitHub runs them on every push.
 
 ```
 pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Ils vérifient le tri des avions, les conversions d'unités, la détection des atterrissages, et qu'un lot rejoué après une panne ne crée pas de doublon dans les prédictions.
+They check the sorting of planes, the unit conversions, the detection of landings, and that a batch replayed after a crash creates no duplicate predictions.
 
-**Test de bout en bout.** Toute la plateforme doit être lancée. Le test dure 10 à 15 minutes et utilise une cinquantaine d'appels à l'API :
+**End-to-end test.** The whole platform must be running. The test takes 10 to 15 minutes and uses about fifty API calls:
 
 ```
 python tests/e2e.py
 ```
 
-Il suit de vrais avions et un faux agent, de la source jusqu'aux écrans. Au dernier passage noté dans le rapport, **24 vérifications sur 24** ont réussi. À la fin, le direct (`avions` et `planning`) est arrêté pour économiser les appels.
+It follows real planes and a fake agent, from the source to the screens. In the last run recorded in the report, **24 checks out of 24** passed. At the end, the live stream (`avions` and `planning`) is stopped to save calls.
 
 <details>
-<summary><b>Ce qui est vérifié</b></summary>
+<summary><b>What is checked</b></summary>
 
-1. Les six pages web répondent.
-2. De vrais avions, captés après le début du test, reçoivent une prédiction.
-3. Un changement de porte arrive dans Silver, un statut faux part en quarantaine, il n'y a aucun doublon, et le nom de l'agent ne sort jamais de MySQL.
-4. Après l'effacement de l'agent, il n'en reste aucune ligne dans Silver, Bronze et la quarantaine.
-5. Airflow termine toutes ses tâches.
-6. Les écrans reçoivent des données, et le total du cube est égal au nombre d'atterrissages.
-7. Le compte des écrans ne peut rien modifier, et rien n'est ouvert vers l'extérieur du PC.
+1. The six web pages answer.
+2. Real planes, detected after the test started, receive a prediction.
+3. A gate change reaches Silver, a wrong status goes to quarantine, there are no duplicates, and the agent's name never leaves MySQL.
+4. After the agent is erased, no row about them remains in Silver, Bronze or the quarantine.
+5. Airflow finishes all its tasks.
+6. The screens receive data, and the cube total equals the number of landings.
+7. The screens' account cannot change anything, and nothing is open to the outside of the PC.
 
 </details>
 
-## Les dossiers
+## Folders
 
-| Dossier | Contenu |
+| Folder | Contents |
 |---|---|
-| `ingestion/` | Avions en direct, historique, planning simulé |
-| `cdc/` | Tables MySQL et configuration de Debezium |
-| `spark/` | Bronze, Silver, Gold, qualité, modèle, RGPD, catalogue |
-| `dags/` | Les tâches Airflow et leur ordre (un « DAG ») |
-| `superset/`, `grafana/`, `site/` | Les écrans |
-| `tests/` | Tests rapides et test de bout en bout |
-| `docs/` | Images de ce README |
-| `presentation/` | Présentation interactive et vidéo |
-| `livrables/` | Rapport, diapositives et fiche de proposition |
+| `ingestion/` | Live planes, history, simulated schedule |
+| `cdc/` | MySQL tables and Debezium configuration |
+| `spark/` | Bronze, Silver, Gold, quality, model, GDPR, catalogue |
+| `dags/` | The Airflow tasks and their order (a "DAG") |
+| `superset/`, `grafana/`, `site/` | The screens |
+| `tests/` | Quick tests and end-to-end test |
+| `docs/` | Images of this README |
+| `presentation/` | Interactive presentation and video |
+| `livrables/` | Report, slides and proposal |
 
-`docker-compose.yml` décrit les 13 services. `.env.example` est le modèle du fichier de mots de passe.
+`docker-compose.yml` describes the 13 services. `.env.example` is the template for the password file.
 
-## Répartition du travail
+## Who did what
 
-| Membre | Rôle | Dossiers |
+| Member | Role | Folders |
 |---|---|---|
-| Othmane TOUITAT KABBAJ | Ingestion, lakehouse et qualité | `ingestion/avions.py`, `ingestion/planning.py`, `cdc/`, `spark/bronze_silver.py`, `spark/qualite.py` |
-| Abderrahmane NAHHAL | Analytics et Machine Learning | `ingestion/historique.py`, `spark/regles.py`, `spark/gold.py`, `spark/entrainement.py`, `spark/prediction.py` |
-| Mohammed BARRA | Orchestration, visualisation et gouvernance | `dags/`, `superset/`, `grafana/`, `site/`, `spark/controle.py`, `spark/rgpd.py`, `spark/catalogue.py`, `tests/` |
+| Othmane TOUITAT KABBAJ | Ingestion, lakehouse and quality | `ingestion/avions.py`, `ingestion/planning.py`, `cdc/`, `spark/bronze_silver.py`, `spark/qualite.py` |
+| Abderrahmane NAHHAL | Analytics and machine learning | `ingestion/historique.py`, `spark/regles.py`, `spark/gold.py`, `spark/entrainement.py`, `spark/prediction.py` |
+| Mohammed BARRA | Orchestration, visualisation and governance | `dags/`, `superset/`, `grafana/`, `site/`, `spark/controle.py`, `spark/rgpd.py`, `spark/catalogue.py`, `tests/` |
 
-Le *lakehouse* désigne ici les tables Delta Lake : Bronze, Silver et Gold.
+The *lakehouse* here means the Delta Lake tables: Bronze, Silver and Gold.
 
-## Limites
+## Limits
 
-- **Planning fictif.** Les portes, les agents et les affectations sont inventés. On ne peut rien conclure sur le vrai travail à CDG.
-- **Heure d'atterrissage estimée**, à environ une minute près. Aucune source gratuite ne la donne.
-- **Destination inconnue.** Un avion en approche peut aller à Orly ou au Bourget, et recevoir quand même une prédiction.
-- **Direct limité** à environ 80 minutes par jour : l'API autorise 500 appels par jour.
-- **Délai d'environ une minute** entre le ciel et l'écran. Il augmente quand Airflow calcule en même temps.
-- **Six jours d'historique**, dont trois pendant les fêtes. Une tempête ou un jour très chargé pourrait surprendre le modèle.
-- **Un seul PC**, donc une seule copie des données dans Kafka. Une entreprise utiliserait au moins trois serveurs.
+- **Fictional schedule.** The gates, agents and assignments are invented. Nothing can be concluded about the real work at CDG.
+- **Estimated landing time**, to within about a minute. No free source provides it.
+- **Unknown destination.** A plane on approach may be going to Orly or Le Bourget, and still receive a prediction.
+- **Live time limited** to about 80 minutes a day: the API allows 500 calls a day.
+- **A delay of about one minute** between the sky and the screen. It grows when Airflow is computing at the same time.
+- **Six days of history**, three of them during the holidays. A storm or a very busy day could surprise the model.
+- **A single PC**, so a single copy of the data in Kafka. A company would use at least three servers.
 
-**Pistes :** ajouter la météo et le nombre d'avions en attente, reconnaître la destination, couvrir d'autres aéroports.
+**Ideas:** add the weather and the number of planes waiting, recognise the destination, cover other airports.
 
-## Sources et licences
+## Sources and licences
 
-| Élément | Source | Licence |
+| Item | Source | Licence |
 |---|---|---|
-| Vols en direct et historique | [adsb.lol](https://www.adsb.lol) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/summary/) : utilisation libre si l'on cite la source |
-| Fond de carte | © [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL |
-| Site 3D et modèle d'avion | [CesiumJS](https://github.com/CesiumGS/cesium) | Apache 2.0 |
-| Portes, agents, affectations | Inventés pour le projet | Données fictives |
+| Live and past flights | [adsb.lol](https://www.adsb.lol) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/summary/): free to use if the source is credited |
+| Base map | © [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL |
+| 3D site and plane model | [CesiumJS](https://github.com/CesiumGS/cesium) | Apache 2.0 |
+| Gates, agents, assignments | Invented for the project | Fictional data |
