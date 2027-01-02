@@ -1,4 +1,4 @@
--- Données 100 % fictives
+-- 100% fictional data
 CREATE TABLE agents (
   agent_id INT AUTO_INCREMENT PRIMARY KEY,
   nom VARCHAR(50), email VARCHAR(50), telephone VARCHAR(20), role VARCHAR(20)
@@ -14,5 +14,5 @@ INSERT INTO agents (nom, email, telephone, role) VALUES
 INSERT INTO affectations (vol, porte, agent_id, statut) VALUES
   ('AFR23M', 'E22', 1, 'PREVUE'), ('UAE25K', 'E24', 2, 'PREVUE'), ('EZY87YL', 'A05', 3, 'PREVUE');
 
--- Droits pour lire le journal de MySQL (binlog)
+-- Rights to read the MySQL log (binlog)
 GRANT RELOAD, REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'debezium'@'%';

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Base de service : Spark y publie Gold, les dashboards et le site la lisent sans pouvoir la modifier
+# Serving database: Spark publishes Gold there; the dashboards and the site read it but cannot change it
 mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <<SQL
 CREATE DATABASE IF NOT EXISTS gold;
 CREATE TABLE IF NOT EXISTS gold.positions (

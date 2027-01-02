@@ -11,7 +11,7 @@ with DAG("flighteta", schedule="@hourly", start_date=datetime(2026, 12, 1), catc
     gold = BashOperator(task_id="calculer_gold", bash_command=SPARK + "gold.py")
     controle = BashOperator(task_id="controler_gold", bash_command=SPARK + "controle.py")
     conservation = BashOperator(task_id="appliquer_rgpd", bash_command=SPARK + "rgpd.py")
-    # Le dimanche à 3 h, ou à la demande avec {"entrainer": true}
+    # Sundays at 3 am, or on demand with {"entrainer": true}
     modele = BashOperator(task_id="entrainer_modele", skip_on_exit_code=99, bash_command=
         "[ $(date +%u%H) = 703 ] || [ {{ params.entrainer }} = True ] || exit 99; " + SPARK + "entrainement.py")
 

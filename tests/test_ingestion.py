@@ -12,10 +12,10 @@ def historique(monkeypatch):
 
 @pytest.mark.parametrize("avion, garde", [
     ({"flight": "AFR78UC ", "t": "A320"}, True),
-    ({"flight": "AFR78UC ", "t": "A320", "dbFlags": 1}, False),  # militaire ou protégé
-    ({"flight": "FGKXA", "t": "C172"}, False),                   # avion privé
+    ({"flight": "AFR78UC ", "t": "A320", "dbFlags": 1}, False),  # military or protected
+    ({"flight": "FGKXA", "t": "C172"}, False),                   # private plane
     ({"flight": "AFR78UC ", "t": "GLF6"}, False),                # jet d'affaires
-    ({"t": "A320"}, False),                                      # pas de numéro de vol
+    ({"t": "A320"}, False),                                      # no flight number
 ])
 def test_seuls_les_vols_de_ligne_sont_gardes(avion, garde):
     from avions import vol_de_ligne
@@ -30,7 +30,7 @@ def test_distance_cdg(historique):
 def test_unites_et_filtres_de_l_historique(historique):
     avion = {"icao": "392af2", "t": "A320", "timestamp": 1798286400, "trace": [
         [0, 49.1, 2.9, 10000, 250, 90, 0, -1000, {"flight": "AFR78UC "}],
-        [10, 49.1, 2.8, "ground", 10, 90, 0, None, None],  # le numéro de vol est repris de la ligne précédente
+        [10, 49.1, 2.8, "ground", 10, 90, 0, None, None],  # the flight number is taken from the previous line
         [20, 43.6, 1.4, 10000, 250, 90, 0, 0, None],       # Toulouse : trop loin
         [30, 49.1, 2.8, None, 250, 90, 0, 0, None],        # altitude inconnue
     ]}

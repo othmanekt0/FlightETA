@@ -8,15 +8,15 @@ MODELE = mlflow.spark.load_model("models:/flighteta@production")
 
 
 def ajouter_une_fois(table, chemin, lot_id):
-    """Ajoute un lot dans Delta. Si Spark rejoue le même lot après une panne, Delta l'ignore : pas de doublon.
-    Le nom contient l'identifiant du flux : un nouveau checkpoint repart de 0 sans être ignoré."""
+    """Adds a batch to Delta. If Spark replays the same batch after a crash, Delta ignores it: no duplicates.
+    The name contains the stream's identifier: a new checkpoint starts again from 0 without being ignored."""
     flux = table.sparkSession.sparkContext.getLocalProperty("sql.streaming.queryId") or "manuel"
     (table.write.format("delta").mode("append")
         .option("txnAppId", f"predictions-{flux}").option("txnVersion", lot_id).save(chemin))
 
 
 def predire(lot, lot_id):
-    """Pour chaque avion en approche : dans combien de minutes atterrit-il, à quelle porte, avec quel agent ?"""
+    """For each plane on approach: in how many minutes will it land, at which gate, with which agent?"""
     planning = (spark.read.format("delta").load("/lake/silver/affectations").select("vol", "porte", "agent_id")
         .join(spark.read.format("delta").load("/lake/silver/agents"), "agent_id", "left").dropDuplicates(["vol"]))
     resultat = (MODELE.transform(lot.where("cap IS NOT NULL"))

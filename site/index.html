@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlightETA</title>
@@ -25,24 +25,24 @@
 <div id="globe"></div>
 <div id="gauche" class="panneau">
   <h1>FlightETA</h1>
-  <p id="etat">Chargement...</p>
-  <button id="direct">Direct</button> <button id="rejouer">Rejouer ×10</button> <button id="vue">Vue de CDG</button>
-  <p><a href="catalogue.html" style="color:#7fb0ff">Catalogue de données</a></p>
-  <h2>Prochains atterrissages</h2>
-  <table><thead><tr><th>Vol</th><th>Dans</th><th>Porte</th><th>Agent</th></tr></thead><tbody id="arrivees"></tbody></table>
+  <p id="etat">Loading...</p>
+  <button id="direct">Live</button> <button id="rejouer">Replay ×10</button> <button id="vue">View of CDG</button>
+  <p><a href="catalogue.html" style="color:#7fb0ff">Data catalogue</a></p>
+  <h2>Next landings</h2>
+  <table><thead><tr><th>Flight</th><th>In</th><th>Gate</th><th>Agent</th></tr></thead><tbody id="arrivees"></tbody></table>
 </div>
 <div id="droite" class="panneau">
-  <h2 style="margin-top:0">Avion suivi</h2><div id="fiche"><p>Clique sur un avion.</p></div>
-  <h2>Prédit 8 min avant / réel</h2><table><tbody id="bilan"></tbody></table>
+  <h2 style="margin-top:0">Tracked plane</h2><div id="fiche"><p>Click a plane.</p></div>
+  <h2>Predicted 8 min before / actual</h2><table><tbody id="bilan"></tbody></table>
 </div>
 <div id="annonce" class="panneau"></div>
 <script>
-const $ = id => document.getElementById(id), C = Cesium, CDG = [2.5479, 49.0097], SOL = 119;  // altitude de CDG, en mètres
+const $ = id => document.getElementById(id), C = Cesium, CDG = [2.5479, 49.0097], SOL = 119;  // altitude of CDG, in metres
 const lire = async url => { const r = await fetch(url); if (!r.ok) throw Error(r.status); return r.json(); };
 const maintenant = () => C.JulianDate.toDate(viewer.clock.currentTime) / 1000;
 const temps = s => C.JulianDate.fromDate(new Date(s * 1000));
 
-// 1. Le globe
+// 1. The globe
 const viewer = new C.Viewer("globe", { baseLayer: C.ImageryLayer.fromProviderAsync(C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl("Assets/Textures/NaturalEarthII"))),
   baseLayerPicker: false, geocoder: false, timeline: false, animation: false, homeButton: false, sceneModePicker: false,
   navigationHelpButton: false, fullscreenButton: false, infoBox: false, selectionIndicator: false });
@@ -54,7 +54,7 @@ viewer.entities.add({ position: C.Cartesian3.fromDegrees(...CDG), point: { pixel
 const vueCDG = () => { viewer.trackedEntity = undefined;
   viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(CDG[0], CDG[1] - 0.75, 45000), orientation: { pitch: C.Math.toRadians(-32) }, duration: 1.5 }); };
 
-// 2. Un avion : un modèle 3D, une étiquette et sa trajectoire
+// 2. A plane: a 3D model, a label and its path
 let avions = new Map(), mode, fin, publie, bilan = [], annonces, tour = 0;
 const minutes = a => { const p = a.points.findLast(p => p.t <= maintenant()); return p?.prevu ? Math.max(0, (p.prevu - maintenant()) / 60) : null; };
 const couleur = m => m === null ? "#8fa3c4" : m < 5 ? "#ff5d5d" : m < 10 ? "#ffb02e" : "#3ddc84";
@@ -82,8 +82,8 @@ function ajouter(points) {
   }
 }
 
-// 3. Direct (avec un retard, le temps du calcul) ou rejeu du dernier enregistrement
-const RETARD = 150;  // secondes : à augmenter si le PC est lent
+// 3. Live (with a delay, the time of the calculation) or replay of the last recording
+const RETARD = 150;  // seconds: increase it if the PC is slow
 async function demarrer(nouveau) {
   const moi = ++tour;
   viewer.trackedEntity = undefined;
@@ -94,7 +94,7 @@ async function demarrer(nouveau) {
   if (mode === "rejeu") {
     const [s] = await lire("api/sessions");
     if (moi !== tour) return;
-    if (!s) { fin = 0; $("etat").textContent = "Aucun enregistrement à rejouer."; return; }
+    if (!s) { fin = 0; $("etat").textContent = "No recording to replay."; return; }
     debut = s.debut; fin = s.fin;
   }
   viewer.clock.currentTime = temps(debut); viewer.clock.multiplier = mode === "rejeu" ? 10 : 1; viewer.clock.shouldAnimate = true;
@@ -102,13 +102,13 @@ async function demarrer(nouveau) {
 }
 async function charger(debut, limite, moi = tour) {
   try {
-    const points = await lire(`api/positions?publie=${publie}&debut=${debut}&fin=${Math.min(limite, 4e9)}`), b = await lire("api/bilan").catch(() => []);  // vide avant le premier calcul de Gold
+    const points = await lire(`api/positions?publie=${publie}&debut=${debut}&fin=${Math.min(limite, 4e9)}`), b = await lire("api/bilan").catch(() => []);  // empty before the first Gold calculation
     if (moi === tour) { ajouter(points); bilan = b; }
-  } catch { if (moi === tour) $("etat").textContent = "Données indisponibles."; }
+  } catch { if (moi === tour) $("etat").textContent = "Data unavailable."; }
 }
 setInterval(() => mode === "direct" && charger(Date.now() / 1000 - RETARD - 165, Infinity), 5000);
 
-// 4. Les panneaux, une fois par seconde
+// 4. The panels, once per second
 const ligne = (cellules, m) => { const tr = document.createElement("tr");
   cellules.forEach((c, i) => { const td = tr.insertCell();
     if (!i && m !== undefined) { const r = document.createElement("span"); r.className = "rond"; r.style.background = couleur(m); td.append(r); }
@@ -117,28 +117,28 @@ const suivre = a => { viewer.trackedEntity = a.entite; };
 setInterval(() => {
   const t = maintenant(), visibles = [...avions.values()].filter(a => a.points[0].t <= t && a.points.at(-1).t + 30 >= t);
   if (mode === "rejeu" && t > fin) { viewer.clock.shouldAnimate = false; }
-  if (fin) $("etat").textContent = `${new Date(t * 1000).toLocaleString("fr-FR")} · ` +
-    (visibles.length ? `${visibles.length} avions` : mode === "direct" ? "aucun avion : le flux est-il lancé ?" : "fin de l'enregistrement");
+  if (fin) $("etat").textContent = `${new Date(t * 1000).toLocaleString("en-GB")} · ` +
+    (visibles.length ? `${visibles.length} planes` : mode === "direct" ? "no planes: is the stream running?" : "end of the recording");
   const suivi = viewer.trackedEntity;
   $("arrivees").replaceChildren(...visibles.map(a => ({ a, m: minutes(a), p: a.points.findLast(p => p.t <= t) })).filter(x => x.m !== null)
-    .sort((x, y) => x.m - y.m).slice(0, 12).map(({ a, m, p }) => { const tr = ligne([p.vol, `${m.toFixed(0)} min`, p.porte, p.agent_id && `n° ${p.agent_id}`], m);
+    .sort((x, y) => x.m - y.m).slice(0, 12).map(({ a, m, p }) => { const tr = ligne([p.vol, `${m.toFixed(0)} min`, p.porte, p.agent_id && `no. ${p.agent_id}`], m);
       tr.onclick = () => suivre(a); if (suivi === a.entite) tr.className = "suivi"; return tr; }));
   const a = suivi && avions.get(suivi.id), p = a?.points.findLast(p => p.t <= t);
   if (p) { const m = minutes(a);
-    $("fiche").replaceChildren(...[["Vol", p.vol], ["Type", p.type], ["Distance", `${p.distance_km.toFixed(1)} km`], ["Altitude", `${p.altitude_m.toFixed(0)} m`],
-      ["Vitesse", `${p.vitesse_kmh.toFixed(0)} km/h`], ["Atterrit dans", m === null ? null : `${m.toFixed(1)} min`], ["Porte", p.porte], ["Agent", p.agent_id && `n° ${p.agent_id}, ${p.role}`]].map(l => ligne(l))); }
+    $("fiche").replaceChildren(...[["Flight", p.vol], ["Type", p.type], ["Distance", `${p.distance_km.toFixed(1)} km`], ["Altitude", `${p.altitude_m.toFixed(0)} m`],
+      ["Speed", `${p.vitesse_kmh.toFixed(0)} km/h`], ["Lands in", m === null ? null : `${m.toFixed(1)} min`], ["Gate", p.porte], ["Agent", p.agent_id && `no. ${p.agent_id}, ${p.role}`]].map(l => ligne(l))); }
   const poses = bilan.filter(b => b.atterri <= t);
   $("bilan").replaceChildren(...poses.slice(0, 6).map(b => ligne([b.vol, `${b.predit.toFixed(1)}`, `${b.reel.toFixed(1)} min`])));
   for (const b of poses) if (t - b.atterri < 15 && avions.size && !annonces.has(b.vol)) {
-    annonces.add(b.vol); $("annonce").textContent = `🛬 ${b.vol} a atterri. Prédit : ${b.predit.toFixed(1)} min, réel : ${b.reel.toFixed(1)} min`;
+    annonces.add(b.vol); $("annonce").textContent = `🛬 ${b.vol} has landed. Predicted: ${b.predit.toFixed(1)} min, actual: ${b.reel.toFixed(1)} min`;
     $("annonce").style.opacity = 1; clearTimeout(window.cache); window.cache = setTimeout(() => $("annonce").style.opacity = 0, 4000); }
 }, 1000);
 
-// 5. Les boutons et les clics
+// 5. The buttons and the clicks
 $("direct").onclick = () => demarrer("direct"); $("rejouer").onclick = () => demarrer("rejeu"); $("vue").onclick = vueCDG;
 viewer.selectedEntityChanged.addEventListener(e => { const a = e && avions.get(e.id); if (a) suivre(a); });
 vueCDG();
-demarrer(location.hash === "#rejeu" ? "rejeu" : "direct").catch(() => $("etat").textContent = "Données indisponibles.");
+demarrer(location.hash === "#rejeu" ? "rejeu" : "direct").catch(() => $("etat").textContent = "Data unavailable.");
 </script>
 </body>
 </html>

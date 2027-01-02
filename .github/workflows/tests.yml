@@ -26,5 +26,5 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: python -m pytest -q
-      - name: Vérifier docker-compose.yml
+      - name: Check docker-compose.yml
         run: cp .env.example .env && docker compose --profile direct config --quiet

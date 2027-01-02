@@ -1,4 +1,4 @@
-"""Les tests rapides n'ont besoin ni de Kafka, ni de MySQL, ni d'Internet : juste Python, Java et Spark."""
+"""The quick tests need neither Kafka, nor MySQL, nor the Internet: just Python, Java and Spark."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +26,7 @@ def spark():
 
 @pytest.fixture
 def prediction(spark, monkeypatch):
-    """Le module prediction, sans serveur MLflow ni base MySQL."""
+    """The prediction module, without an MLflow server or a MySQL database."""
     faux_mlflow = SimpleNamespace(set_tracking_uri=lambda _: None, spark=SimpleNamespace(load_model=lambda _: None))
     monkeypatch.setitem(sys.modules, "mlflow", faux_mlflow)
     monkeypatch.setitem(sys.modules, "service", SimpleNamespace(publier=lambda *_: None))

@@ -12,7 +12,7 @@ On two days of flights it had never seen, the model is off by **1.02 minutes** o
 
 ![Planes approaching Paris-CDG on the 3D site, with the minutes remaining](docs/demo.gif)
 
-*The 3D site, replayed 10 times faster. The planes are real. The gates and agents are fictional. Flights: adsb.lol (ODbL). Map: © OpenStreetMap.*
+*The 3D site, replayed 10 times faster. The planes are real. The gates and agents are fictional. Flights: adsb.lol (ODbL). Map: © OpenStreetMap. Recorded before the interface was translated from French.*
 
 Student project for the course *Decision Processes in Big Data*, by Othmane TOUITAT KABBAJ, Abderrahmane NAHHAL and Mohammed BARRA. Teacher: Fadwa FATHI.
 
@@ -378,6 +378,8 @@ Erasure is not instant everywhere. The agent's **number**, without the name, sta
 A real production setup would also need encrypted traffic, personal accounts on Airflow, Grafana and MLflow, and a read-only Debezium account.
 
 ## The screens
+
+These captures were taken before the interface was translated from French.
 
 ### Superset, to decide
 

@@ -1,4 +1,4 @@
-"""Vérifie que Gold est cohérent. Une erreur ici arrête le DAG Airflow."""
+"""Checks that Gold is consistent. An error here stops the Airflow DAG."""
 from pyspark.sql import SparkSession
 
 spark = SparkSession.builder.getOrCreate()
@@ -8,8 +8,8 @@ gold = {n: spark.read.format("delta").load(f"/lake/gold/{n}") for n in ("atterri
 poses = gold["atterrissages"].count()
 total = gold["cube_atterrissages"].where("heure IS NULL AND compagnie IS NULL AND type IS NULL").first()["atterrissages"]
 erreur = gold["evaluation"].selectExpr("avg(abs(predit - reel))").first()[0]
-print(f"Atterrissages : {poses}, total du cube : {total}, erreur du modèle : {erreur:.2f} min")
+print(f"Landings: {poses}, cube total: {total}, model error: {erreur:.2f} min")
 
-assert poses > 0, "Aucun atterrissage"
-assert poses == total, "Le cube ne correspond pas aux atterrissages"
-assert erreur < 3, "Le modèle se trompe trop : il faut le réentraîner"
+assert poses > 0, "No landing"
+assert poses == total, "The cube does not match the landings"
+assert erreur < 3, "The model is off by too much: it must be retrained"

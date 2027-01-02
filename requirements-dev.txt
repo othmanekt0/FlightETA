@@ -1,4 +1,4 @@
-# Tests rapides : python -m pytest (Java 17 nécessaire pour Spark)
+# Quick tests: python -m pytest (Spark needs Java 17)
 pytest==8.4.2
 pyspark==4.0.1
 requests==2.32.5
