@@ -13,7 +13,7 @@ def position(hex, minute, altitude=400.0, distance=8.0, montee=-200.0, cap=265.0
 
 
 def atterris(spark, *positions):
-    temoin = position("temoin", 120, altitude=9000.0, distance=150.0)  # le flux continue après le dernier avion
+    temoin = position("temoin", 120, altitude=9000.0, distance=150.0)  # the stream continues after the last plane
     spark.createDataFrame([*positions, temoin], COLONNES).createOrReplaceTempView("positions")
     return spark.sql(ATTERRISSAGES).collect()
 
@@ -21,19 +21,19 @@ def atterris(spark, *positions):
 def test_atterrissage_detecte_et_date(spark):
     (vol,) = atterris(spark, position("a", 0, altitude=900.0, distance=14.0), position("a", 1))
     assert vol.compagnie == "AFR"
-    # (8 km - 2 km) à 240 km/h = 1 min 30 après la dernière position
+    # (8 km - 2 km) at 240 km/h = 1 min 30 after the last position
     assert vol.atterri_a == DEBUT + timedelta(minutes=2, seconds=30)
 
 
 @pytest.mark.parametrize("approche", [
     {"altitude": 2000.0}, {"distance": 40.0}, {"montee": 300.0}, {"cap": 180.0},
-], ids=["trop haut", "trop loin", "remonte", "pas dans l'axe"])
+], ids=["too high", "too far", "climbing", "not aligned"])
 def test_ce_qui_n_est_pas_un_atterrissage(spark, approche):
     assert atterris(spark, position("a", 0, **approche)) == []
 
 
 def test_un_avion_revu_en_vol_n_a_pas_atterri(spark):
-    assert len(atterris(spark, position("a", 0), position("a", 5))) == 1  # une seule fois, pas deux
+    assert len(atterris(spark, position("a", 0), position("a", 5))) == 1  # once, not twice
 
 
 def test_variables_du_modele_jamais_vides(spark):
@@ -44,6 +44,6 @@ def test_variables_du_modele_jamais_vides(spark):
 
 def test_un_lot_rejoue_ne_cree_pas_de_doublon(spark, prediction, tmp_path):
     chemin = (tmp_path / "predictions").as_posix()
-    for lot, _ in ((0, "premier essai"), (0, "rejoué après une panne"), (1, "lot suivant")):
+    for lot, _ in ((0, "first try"), (0, "replayed after a crash"), (1, "next batch")):
         prediction.ajouter_une_fois(spark.createDataFrame([("a", lot)], "hex STRING, lot INT"), chemin, lot)
     assert sorted(l.lot for l in spark.read.format("delta").load(chemin).collect()) == [0, 1]

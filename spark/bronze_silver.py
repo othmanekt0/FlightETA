@@ -6,7 +6,7 @@ from qualite import REGLES, controler
 spark = SparkSession.builder.getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
 LAC = os.environ.get("LAC", "/lake")
-REJEU = LAC != "/lake"  # rejeu Kappa : on relit tout Kafka dans un autre dossier, sans toucher à la production
+REJEU = LAC != "/lake"  # Kappa replay: read all of Kafka again into another folder, without touching production
 
 TABLES = {
     "bronze": "topic STRING, valeur STRING, partition INT, offset BIGINT, ingere_a TIMESTAMP",
@@ -24,7 +24,7 @@ AVION = "recu_a TIMESTAMP, avion STRUCT<hex STRING, flight STRING, t STRING, lat
 
 
 def valides(lignes, lot, topic):
-    """Garde les lignes correctes et envoie les autres en quarantaine, avec la règle non respectée."""
+    """Keeps the correct rows and sends the others to quarantine, with the rule they broke."""
     lignes = lignes.cache()
     rejets = [] if lignes.isEmpty() else controler(lignes, topic)
     if not rejets:
@@ -39,7 +39,7 @@ def valides(lignes, lot, topic):
 
 def vers_silver(lot, _):
     lot = lot.cache()
-    # Avions : unités converties, doublons enlevés
+    # Planes: units converted, duplicates removed
     positions = (lot.where("topic = 'avions.positions'")
         .select("partition", "offset", F.from_json("valeur", AVION).alias("m"))
         .select("partition", "offset", "m.recu_a", "m.avion.*")
@@ -53,7 +53,7 @@ def vers_silver(lot, _):
         .merge(positions.alias("n"), "s.hex = n.hex AND s.position_a = n.position_a")
         .whenNotMatchedInsertAll().execute())
 
-    # Planning : seul le dernier état de chaque ligne est gardé
+    # Schedule: only the last state of each row is kept
     for nom, cle in (("agents", "agent_id"), ("affectations", "affectation_id")):
         ligne = f"STRUCT<{TABLES['silver/' + nom]}>"
         topic = f"cdc.aeroport.{nom}"
@@ -64,7 +64,7 @@ def vers_silver(lot, _):
         if lignes.isEmpty():
             continue
         if topic in REGLES:
-            # Une suppression n'est pas contrôlée : elle doit toujours arriver jusqu'à Silver
+            # A deletion is not checked: it must always reach Silver
             lignes = valides(lignes.where("op <> 'd'"), lot, topic).unionByName(lignes.where("op = 'd'"))
         derniers = (lignes.groupBy(cle).agg(F.max_by(F.struct(*lignes.columns), "offset").alias("d"))
             .select("d.*"))
@@ -72,11 +72,11 @@ def vers_silver(lot, _):
             .merge(derniers.alias("n"), f"s.{cle} = n.{cle}")
             .whenMatchedDelete("n.op = 'd'").whenMatchedUpdateAll()
             .whenNotMatchedInsertAll("n.op <> 'd'").execute())
-    spark.catalog.clearCache()  # libère la mémoire à la fin de chaque lot
+    spark.catalog.clearCache()  # frees the memory at the end of each batch
 
 
 def lancer(flux, nom):
-    """Démarre un flux : en continu, ou pour un rejeu, jusqu'à la fin de ce qui existe déjà."""
+    """Starts a stream: continuous, or for a replay, until the end of what already exists."""
     flux = flux.option("checkpointLocation", f"{LAC}/_checkpoints/{nom}")
     if REJEU:
         flux.trigger(availableNow=True).start().awaitTermination()
@@ -94,18 +94,18 @@ lancer(spark.readStream.format("kafka")
     .option("subscribe", "avions.positions,cdc.aeroport.agents,cdc.aeroport.affectations")
     .option("startingOffsets", "earliest").load()
     .selectExpr("topic", "CAST(value AS STRING) AS valeur", "partition", "offset", "current_timestamp() AS ingere_a")
-    .coalesce(1)  # un seul fichier par lot
+    .coalesce(1)  # a single file per batch
     .writeStream.format("delta").option("path", f"{LAC}/bronze"), "bronze")
 
-# SILVER : données propres
+# SILVER: clean data
 lancer(lire("bronze").foreachBatch(vers_silver), "silver")
 
 if REJEU:
     for nom in TABLES:
         avant, apres = (spark.read.format("delta").load(f"{lac}/{nom}").count() for lac in ("/lake", LAC))
-        print(f"{nom} : {avant} lignes en production, {apres} après le rejeu")
+        print(f"{nom}: {avant} rows in production, {apres} after the replay")
 else:
-    # PRÉDICTION : chaque nouvelle position propre passe dans le modèle
+    # PREDICTION: each new clean position goes through the model
     from prediction import predire
     lancer(lire("silver/positions").foreachBatch(predire), "predictions")
     spark.streams.awaitAnyTermination()

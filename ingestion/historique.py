@@ -1,5 +1,5 @@
-"""Lit une journée d'historique adsb.lol sans la stocker, et garde les avions de ligne autour de CDG.
-Usage : python historique.py 2026.12.27"""
+"""Reads one day of adsb.lol history without storing it, and keeps the airliners around CDG.
+Usage: python historique.py 2026.12.27"""
 import csv, gzip, json, os, sys, tarfile, time
 from datetime import datetime, timezone
 from math import asin, cos, radians, sin, sqrt
@@ -13,7 +13,7 @@ URL = f"https://github.com/adsblol/globe_history_{jour[:4]}/releases/download/{n
 
 
 class Archive:
-    """Les deux morceaux .aa et .ab, lus comme un seul fichier. Si la connexion coupe, on reprend au même endroit."""
+    """The two parts, .aa and .ab, read as a single file. If the connection drops, reading resumes at the same place."""
     def __init__(self):
         self.morceaux, self.position = [".aa", ".ab"], 0
         self.ouvrir()
@@ -30,11 +30,11 @@ class Archive:
                 self.position += len(bloc)
                 if bloc or len(self.morceaux) == 1:
                     return bloc
-                self.morceaux.pop(0)  # premier morceau fini, on passe au second
+                self.morceaux.pop(0)  # first part finished, move on to the second
                 self.position = 0
                 self.ouvrir()
             except (requests.RequestException, HTTPError, OSError) as e:
-                print(jour, "coupure, reprise à", self.position, type(e).__name__, flush=True)
+                print(jour, "connection lost, resuming at", self.position, type(e).__name__, flush=True)
                 time.sleep(5 * (essai + 1))
                 try:
                     self.ouvrir()
@@ -50,7 +50,7 @@ def distance_cdg(lat, lon):
 
 def positions(avion):
     vol = ""
-    for p in avion["trace"]:  # p = [secondes, lat, lon, altitude, vitesse, cap, _, montée, détails, ...]
+    for p in avion["trace"]:  # p = [seconds, lat, lon, altitude, speed, heading, _, climb, details, ...]
         vol = (p[8] or {}).get("flight", vol)
         if abs(p[1] - 49) > 1.7 or abs(p[2] - 2.5) > 2.6 or None in (p[3], p[4]):
             continue
@@ -80,6 +80,6 @@ if __name__ == "__main__":
                 gardes += bool(lignes)
                 ecrire(lignes)
             if lus % 5000 == 0:
-                print(jour, lus, "avions lus,", gardes, "gardés", flush=True)
+                print(jour, lus, "planes read,", gardes, "kept", flush=True)
     os.rename(fichier + ".tmp", fichier)
-    print(jour, "terminé :", lus, "avions lus,", gardes, "gardés")
+    print(jour, "done:", lus, "planes read,", gardes, "kept")

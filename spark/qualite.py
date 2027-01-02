@@ -23,14 +23,14 @@ LOT = (gx.get_context().data_sources.add_spark("spark").add_dataframe_asset("lig
 
 
 def controler(lignes, topic):
-    """Renvoie la liste des lignes fausses : (règle, partition, offset)."""
+    """Returns the list of wrong rows: (rule, partition, offset)."""
     bilan = LOT.get_batch({"dataframe": lignes}).validate(SUITES[topic], result_format={
         "result_format": "COMPLETE", "unexpected_index_column_names": ["partition", "offset"]})
     rejets = []
     for r in bilan.results:
         fausses = r.result.get("unexpected_index_list") or []
         if not r.success and not fausses:
-            raise RuntimeError(f"Contrôle impossible : {r}")
+            raise RuntimeError(f"Check impossible: {r}")
         regle = f"{r.expectation_config.kwargs['column']} : {r.expectation_config.type}"
         rejets += [(regle, f["partition"], f["offset"]) for f in fausses]
     return rejets

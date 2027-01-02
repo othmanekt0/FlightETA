@@ -1,4 +1,4 @@
-"""Petit serveur du site 3D : donne la page, et lit les prédictions dans la base de service."""
+"""Small server for the 3D site: serves the page and reads the predictions from the serving database."""
 import json, os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -13,7 +13,7 @@ SESSIONS = """SELECT unix_timestamp(min(position_a)) AS debut, unix_timestamp(ma
         SELECT position_a, coalesce(position_a > lag(position_a) OVER (ORDER BY position_a) + INTERVAL 5 MINUTE, 1) AS nouvelle
         FROM (SELECT DISTINCT position_a FROM positions) p) q) r
     GROUP BY session HAVING fin - debut > 120 ORDER BY debut DESC"""
-# Pour chaque vol posé : ce qu'on prédisait environ 8 minutes avant, et la réalité
+# For each landed flight: what was predicted about 8 minutes before, and what happened
 BILAN = """SELECT vol, unix_timestamp(position_a) + reel * 60 AS atterri, predit, reel FROM (
     SELECT *, row_number() OVER (PARTITION BY vol, date(position_a) ORDER BY abs(reel - 8)) AS rang FROM evaluation) e
     WHERE rang = 1 ORDER BY atterri DESC LIMIT 200"""
@@ -43,8 +43,8 @@ class Site(SimpleHTTPRequestHandler):
                 return super().do_GET()
             code = 200
         except (ValueError, mysql.connector.Error) as erreur:
-            print("Erreur :", erreur)
-            code, donnees = 503, {"erreur": "Données indisponibles"}
+            print("Error:", erreur)
+            code, donnees = 503, {"erreur": "Data unavailable"}
         corps = json.dumps(donnees, default=float).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")

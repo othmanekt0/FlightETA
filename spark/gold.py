@@ -21,7 +21,7 @@ def gold(nom, requete):
 # 1. Atterrissages
 gold("atterrissages", ATTERRISSAGES)
 
-# 2. Le lien avions + planning : la dernière prédiction de chaque vol, avec sa porte et son agent
+# 2. Linking planes and schedule: the last prediction of each flight, with its gate and agent
 gold("approches", """
     SELECT p.vol, p.type, p.distance_km, p.altitude_m, p.minutes, p.atterrissage_prevu, a.porte, a.agent_id, g.role
     FROM (SELECT *, row_number() OVER (PARTITION BY hex ORDER BY position_a DESC) AS rang,
@@ -29,14 +29,14 @@ gold("approches", """
     LEFT JOIN affectations a ON p.vol = a.vol LEFT JOIN agents g ON a.agent_id = g.agent_id
     WHERE rang = 1 AND position_a > maintenant - INTERVAL 1 MINUTE""")
 
-# 3. Cube : atterrissages par heure, compagnie et type d'avion, avec tous les totaux
+# 3. Cube: landings per hour, airline and aircraft type, with every total
 gold("cube_atterrissages", """
     SELECT date_trunc('hour', atterri_a) AS heure, compagnie, type,
            count(*) AS atterrissages, round(avg(vitesse_kmh)) AS vitesse_moyenne
     FROM atterrissages
     GROUP BY CUBE (date_trunc('hour', atterri_a), compagnie, type)""")
 
-# 4. Le modèle avait-il raison ? On compare chaque prédiction à l'atterrissage réel
+# 4. Was the model right? Each prediction is compared with the actual landing
 gold("evaluation", """
     SELECT p.vol, p.position_a, p.distance_km, p.minutes AS predit,
            timestampdiff(SECOND, p.position_a, a.atterri_a) / 60 AS reel,
@@ -44,9 +44,9 @@ gold("evaluation", """
     FROM predictions p JOIN atterrissages a
       ON p.hex = a.hex AND p.position_a BETWEEN a.atterri_a - INTERVAL 40 MINUTES AND a.atterri_a""")
 
-# 5. La qualité : combien de lignes rejetées, et pour quelle règle ?
+# 5. Quality: how many rows were rejected, and by which rule?
 quarantaine = spark.read.format("delta").load("/lake/quarantaine")
 publier(quarantaine.groupBy("topic", "regle").count(), "quarantaine", "overwrite")
 
-# 6. Le catalogue : chaque table et chaque colonne, avec son type et sa description
+# 6. The catalogue: each table and each column, with its type and description
 publier(catalogue(spark), "catalogue", "overwrite")

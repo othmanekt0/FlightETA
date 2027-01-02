@@ -1,4 +1,4 @@
-"""Simule le planning de l'aéroport : chaque avion en approche reçoit une porte et un agent."""
+"""Simulates the airport's schedule: each plane on approach receives a gate and an agent."""
 import json, os, random
 import mysql.connector
 from confluent_kafka import Consumer
@@ -19,10 +19,10 @@ while True:
     a = json.loads(message.value())["avion"]
     vol, altitude = a["flight"].strip(), a.get("alt_baro")
     if vol in prevus or altitude in (None, "ground") or altitude > 13000 or a.get("baro_rate", 0) >= 0:
-        continue  # déjà prévu, ou pas en approche
+        continue  # already planned, or not on approach
     prevus.add(vol)
     sql.execute("INSERT INTO affectations (vol, porte, agent_id, statut) VALUES (%s, %s, %s, 'PREVUE')",
                 (vol, random.choice(PORTES), random.randint(1, 3)))
-    if random.random() < 0.1:  # parfois, la porte change
+    if random.random() < 0.1:  # sometimes the gate changes
         sql.execute("UPDATE affectations SET porte = %s WHERE vol = %s", (random.choice(PORTES), vol))
-    print("Affectation créée pour", vol, flush=True)
+    print("Assignment created for", vol, flush=True)

@@ -5,5 +5,5 @@ ACCES = {"user": "spark", "password": os.environ["MYSQL_PASSWORD"], "driver": "c
 
 
 def publier(table, nom, mode="append"):
-    """Copie une table dans la base de service, lue par Superset, Grafana et le site 3D."""
+    """Copies a table into the serving database, read by Superset, Grafana and the 3D site."""
     table.write.option("truncate", "true").jdbc(URL, nom, mode, ACCES)

@@ -1,7 +1,7 @@
 name: flighteta
 
 services:
-  # Kafka : la boîte aux lettres qui reçoit tous les messages
+  # Kafka: the letterbox that receives every message
   kafka:
     image: apache/kafka:4.3.2
     environment:
@@ -13,15 +13,15 @@ services:
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_NUM_PARTITIONS: 3
-      KAFKA_LOG_RETENTION_HOURS: 168      # 7 jours, pour le rejeu (Kappa)
+      KAFKA_LOG_RETENTION_HOURS: 168      # 7 days, for the replay (Kappa)
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_HEAP_OPTS: -Xmx512m
     volumes: ["kafka_data:/var/lib/kafka/data"]
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/kafka/9092"]   # le port répond-il ?
+      test: ["CMD", "bash", "-c", "</dev/tcp/kafka/9092"]   # does the port answer?
       interval: 10s
 
-  # Page web pour voir Kafka : http://localhost:8090
+  # Web page to look into Kafka: http://localhost:8090
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.1
     ports: ["127.0.0.1:8090:8080"]
@@ -30,28 +30,28 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
       JAVA_OPTS: -Xmx256m
 
-  # Avions en direct, lancé à la demande : docker compose up -d --build avions
+  # Live planes, started on demand: docker compose up -d --build avions
   avions:
     build: ./ingestion
     profiles: ["direct"]
-    volumes: ["lake:/lake"]   # pour historique.py
-    init: true                # arrêt immédiat avec "docker compose stop"
+    volumes: ["lake:/lake"]   # for historique.py
+    init: true                # stops immediately with "docker compose stop"
     restart: on-failure:5     # relance si Internet coupe
     depends_on:
       kafka: { condition: service_healthy }
 
-  # Simulateur de planning : une porte et un agent pour chaque avion en approche
+  # Schedule simulator: a gate and an agent for each plane on approach
   planning:
     build: ./ingestion
     profiles: ["direct"]
     init: true
     command: python planning.py
-    restart: on-failure       # réessaie tant que MySQL n'est pas prêt
+    restart: on-failure       # retries until MySQL is ready
     environment:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     depends_on: [kafka, mysql]
 
-  # Base de l'aéroport (fictive)
+  # The airport's database (fictional)
   mysql:
     image: mysql:8.4
     environment:
@@ -65,7 +65,7 @@ services:
       - ./cdc/tables.sql:/docker-entrypoint-initdb.d/1_tables.sql
       - ./cdc/droits.sh:/docker-entrypoint-initdb.d/2_droits.sh
 
-  # Debezium : envoie chaque changement de MySQL dans Kafka
+  # Debezium: sends each MySQL change to Kafka
   debezium:
     image: quay.io/debezium/connect:3.7.1.Final
     depends_on:
@@ -83,7 +83,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       HEAP_OPTS: -Xmx512m
 
-  # Donne sa configuration à Debezium, puis s'arrête
+  # Gives Debezium its configuration, then stops
   debezium-config:
     image: quay.io/debezium/connect:3.7.1.Final
     depends_on: [debezium, mysql]
@@ -93,7 +93,7 @@ services:
       -X PUT -H "Content-Type: application/json" -d @/connecteur.json
       http://debezium:8083/connectors/aeroport/config
 
-  # Spark : Kafka -> Bronze -> Silver, lancé à la demande : docker compose up -d spark
+  # Spark: Kafka -> Bronze -> Silver, started on demand: docker compose up -d spark
   spark:
     build: { context: ./spark, target: spark }
     profiles: ["direct"]
@@ -103,7 +103,7 @@ services:
       kafka: { condition: service_healthy }
       mlflow: { condition: service_healthy }
     command: /opt/spark/bin/spark-submit /app/bronze_silver.py
-    restart: on-failure       # reprend où il en était, grâce aux checkpoints
+    restart: on-failure       # resumes where it stopped, thanks to the checkpoints
     environment:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
@@ -112,7 +112,7 @@ services:
       - lake:/lake
       - spark_jars:/root/.ivy2.5.2
 
-  # Airflow : lance Gold, les contrôles, le RGPD et l'entraînement. Page web : http://localhost:8092
+  # Airflow: runs Gold, the checks, the GDPR rules and the training. Web page: http://localhost:8092
   airflow:
     build: { context: ./spark, target: airflow }
     profiles: ["direct"]
@@ -125,7 +125,7 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
       AIRFLOW__CORE__PARALLELISM: 1
-      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # sans mot de passe : accessible depuis ce PC seulement
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # no password: reachable from this PC only
       AIRFLOW__API__WORKERS: 1
     volumes:
       - ./dags:/dags
@@ -135,7 +135,7 @@ services:
       - spark_jars:/root/.ivy2.5.2
       - airflow:/airflow/home
 
-  # MLflow : garde les essais et les modèles. Page web : http://localhost:8091
+  # MLflow: keeps the runs and the models. Web page: http://localhost:8091
   mlflow:
     build: { context: ./spark, target: spark }
     profiles: ["direct"]
@@ -149,7 +149,7 @@ services:
       test: ["CMD", "bash", "-c", "</dev/tcp/localhost/5000"]
       interval: 10s
 
-  # Superset : le tableau de bord métier. Page web : http://localhost:8093 (compte admin, mot de passe dans .env)
+  # Superset: the business dashboard. Web page: http://localhost:8093 (admin account, password in .env)
   superset:
     build: ./superset
     profiles: ["direct"]
@@ -160,14 +160,14 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
     volumes: ["superset:/app/superset_home"]
 
-  # Grafana : la surveillance en direct. Page web : http://localhost:8094
+  # Grafana: live monitoring. Web page: http://localhost:8094
   grafana:
     image: grafana/grafana:13.4.1
     profiles: ["direct"]
     ports: ["127.0.0.1:8094:3000"]
     environment:
       MYSQL_LECTURE: ${MYSQL_LECTURE}
-      GF_AUTH_ANONYMOUS_ENABLED: "true"      # lecture sans compte
+      GF_AUTH_ANONYMOUS_ENABLED: "true"      # read without an account
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/flux.json

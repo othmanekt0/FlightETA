@@ -1,6 +1,6 @@
 {
  "uid": "flighteta",
- "title": "FlightETA : surveillance en direct",
+ "title": "FlightETA: live monitoring",
  "timezone": "browser",
  "refresh": "10s",
  "time": {
@@ -11,8 +11,8 @@
  "panels": [
   {
    "id": 1,
-   "title": "Dernière donnée reçue il y a",
-   "description": "Vert : le flux vit. Rouge : il est arrêté.",
+   "title": "Time since the last data received",
+   "description": "Green: the stream is alive. Red: it has stopped.",
    "type": "stat",
    "datasource": {
     "type": "mysql",
@@ -76,7 +76,7 @@
   },
   {
    "id": 2,
-   "title": "Avions suivis",
+   "title": "Planes tracked",
    "description": "",
    "type": "stat",
    "datasource": {
@@ -137,7 +137,7 @@
   },
   {
    "id": 3,
-   "title": "Avions en approche",
+   "title": "Planes on approach",
    "description": "",
    "type": "stat",
    "datasource": {
@@ -194,8 +194,8 @@
   },
   {
    "id": 4,
-   "title": "Lignes en quarantaine",
-   "description": "Mis à jour toutes les heures par Airflow",
+   "title": "Rows in quarantine",
+   "description": "Updated every hour by Airflow",
    "type": "stat",
    "datasource": {
     "type": "mysql",
@@ -255,7 +255,7 @@
   },
   {
    "id": 5,
-   "title": "Positions traitées par minute",
+   "title": "Positions processed per minute",
    "description": "",
    "type": "timeseries",
    "datasource": {
@@ -302,8 +302,8 @@
   },
   {
    "id": 6,
-   "title": "Délai entre le ciel et la prédiction",
-   "description": "Temps entre la position de l'avion et sa prédiction visible",
+   "title": "Delay between the sky and the prediction",
+   "description": "Time between the plane's position and its visible prediction",
    "type": "timeseries",
    "datasource": {
     "type": "mysql",
@@ -335,13 +335,13 @@
      "rawQuery": true,
      "editorMode": "code",
      "format": "time_series",
-     "rawSql": "SELECT $__timeGroupAlias(publie_a, '1m'), avg(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS moyen, max(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS maximum FROM positions WHERE $__timeFilter(publie_a) GROUP BY 1 ORDER BY 1"
+     "rawSql": "SELECT $__timeGroupAlias(publie_a, '1m'), avg(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS average, max(timestampdiff(MICROSECOND, position_a, publie_a)) / 1000000 AS maximum FROM positions WHERE $__timeFilter(publie_a) GROUP BY 1 ORDER BY 1"
     }
    ]
   },
   {
    "id": 7,
-   "title": "Prochains atterrissages",
+   "title": "Next landings",
    "description": "",
    "type": "table",
    "datasource": {
@@ -375,7 +375,7 @@
      "rawQuery": true,
      "editorMode": "code",
      "format": "table",
-     "rawSql": "SELECT p.vol AS Vol, p.type AS Type, round(p.distance_km) AS `Distance (km)`, round(p.altitude_m) AS `Altitude (m)`,\n  round(greatest(timestampdiff(SECOND, now(), p.atterrissage_prevu), 0) / 60, 1) AS `Atterrit dans (min)`, p.porte AS Porte, p.agent_id AS Agent, p.role AS Rôle\nFROM positions p JOIN (SELECT hex, max(position_a) AS position_a FROM positions WHERE position_a > now() - INTERVAL 3 MINUTE GROUP BY hex) d USING (hex, position_a)\nWHERE p.minutes IS NOT NULL ORDER BY p.atterrissage_prevu"
+     "rawSql": "SELECT p.vol AS Flight, p.type AS Type, round(p.distance_km) AS `Distance (km)`, round(p.altitude_m) AS `Altitude (m)`,\n  round(greatest(timestampdiff(SECOND, now(), p.atterrissage_prevu), 0) / 60, 1) AS `Lands in (min)`, p.porte AS Gate, p.agent_id AS Agent, p.role AS Role\nFROM positions p JOIN (SELECT hex, max(position_a) AS position_a FROM positions WHERE position_a > now() - INTERVAL 3 MINUTE GROUP BY hex) d USING (hex, position_a)\nWHERE p.minutes IS NOT NULL ORDER BY p.atterrissage_prevu"
     }
    ]
   }

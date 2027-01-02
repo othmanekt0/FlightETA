@@ -6,20 +6,20 @@
   summary { cursor: pointer } p { color: #9fb2d3; margin: 6px 0 } table { width: 100%; border-collapse: collapse } th, td { text-align: left; padding: 5px 8px; border-top: 1px solid #2a3a58 }
   .perso { background: #7a4a00; border-radius: 6px; padding: 1px 8px; font-size: 13px }
 </style></head><body>
-<p><a href="/">← Site 3D</a></p><h1>Catalogue de données</h1>
-<p>Clique sur une table pour voir ses colonnes, son origine et sa durée de conservation. <span class="perso">personnel</span> : donnée liée à un agent.</p>
-<div id="tables">Chargement...</div>
+<p><a href="/">← 3D site</a></p><h1>Data catalogue</h1>
+<p>Click a table to see its columns, where it comes from and how long it is kept. <span class="perso">personal</span>: data linked to an agent.</p>
+<div id="tables">Loading...</div>
 <script>
 const e = (nom, texte, classe) => { const x = document.createElement(nom); if (texte !== undefined) x.textContent = texte; if (classe) x.className = classe; return x; };
 fetch("api/catalogue").then(r => r.ok ? r.json() : Promise.reject()).then(lignes => {
   $tables = document.getElementById("tables"); $tables.replaceChildren();
   for (const [nom, cols] of Map.groupBy(lignes, l => l.nom)) {
     const d = e("details"), s = e("summary"), t = e("table"), c = cols[0];
-    s.append(e("b", nom), ` : ${c.description} (${c.lignes.toLocaleString("fr-FR")} lignes)`);
-    const titre = t.insertRow(); ["Colonne", "Type", "Sens", ""].forEach(x => titre.append(e("th", x)));
+    s.append(e("b", nom), `: ${c.description} (${c.lignes.toLocaleString("en-GB")} rows)`);
+    const titre = t.insertRow(); ["Column", "Type", "Meaning", ""].forEach(x => titre.append(e("th", x)));
     for (const l of cols) { const r = t.insertRow(); r.insertCell().append(e("code", l.colonne)); r.insertCell().append(l.type); r.insertCell().append(l.sens);
-      r.insertCell().append(l.personnelle ? e("span", "personnel", "perso") : ""); }
-    d.append(s, e("p", `Vient de : ${c.source} · Conservation : ${c.conservation}`), t); $tables.append(d);
+      r.insertCell().append(l.personnelle ? e("span", "personal", "perso") : ""); }
+    d.append(s, e("p", `Comes from: ${c.source} · Kept: ${c.conservation}`), t); $tables.append(d);
   }
-}).catch(() => document.getElementById("tables").textContent = "Le catalogue est créé par Airflow, au premier calcul de Gold.");
+}).catch(() => document.getElementById("tables").textContent = "Airflow creates the catalogue with the first Gold calculation.");
 </script></body></html>
