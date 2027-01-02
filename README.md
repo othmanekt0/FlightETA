@@ -1,5 +1,11 @@
 # FlightETA
 
+[![Tests](https://github.com/othmanekt0/FlightETA/actions/workflows/tests.yml/badge.svg)](https://github.com/othmanekt0/FlightETA/actions/workflows/tests.yml)
+![Spark 4](https://img.shields.io/badge/Spark-4.0-E25A1C?logo=apachespark&logoColor=white)
+![Kafka 4](https://img.shields.io/badge/Kafka-4.3-231F20?logo=apachekafka&logoColor=white)
+![Delta Lake](https://img.shields.io/badge/Delta_Lake-4.0-00ADD4)
+![Airflow 3](https://img.shields.io/badge/Airflow-3.1-017CEE?logo=apacheairflow&logoColor=white)
+
 **Prédire en direct dans combien de minutes les avions vont atterrir à Paris-CDG, pour que l'équipe au sol soit prête au bon moment.**
 
 Sur deux jours de vols jamais vus, le modèle se trompe en moyenne de **1,02 minute**. Le calcul simple « distance ÷ vitesse » se trompe de **4,90 minutes**.
@@ -7,6 +13,8 @@ Sur deux jours de vols jamais vus, le modèle se trompe en moyenne de **1,02 min
 ![Des avions en approche de Paris-CDG dans le site 3D, avec les minutes restantes](docs/demo.gif)
 
 *Le site 3D, en rejeu accéléré 10 fois. Les avions sont réels. Les portes et les agents sont fictifs. Vols : adsb.lol (ODbL). Carte : © OpenStreetMap.*
+
+> **In English.** FlightETA predicts, live, how many minutes remain before each aircraft lands at Paris-CDG, so ground crews are ready on time. Real ADS-B positions and a simulated gate schedule (MySQL + Debezium CDC) meet in Kafka. Spark Structured Streaming cleans them through Bronze, Silver and Gold Delta tables, and a gradient-boosted model served from MLflow makes the prediction. On two held-out days the mean error is **1.02 min, versus 4.90 min** for distance ÷ speed. Airflow runs the hourly jobs; Superset, Grafana and a 3D CesiumJS site show the results.
 
 Projet étudiant de Processus Décisionnel en Big Data, par Othmane TOUITAT KABBAJ, Abderrahmane NAHHAL et Mohammed BARRA. Professeure : Fadwa FATHI.
 
@@ -494,7 +502,16 @@ Kafka garde les messages 7 jours. Au-delà, il faut repartir de Bronze, qui gard
 
 ## Tester
 
-Toute la plateforme doit être lancée. Le test dure 10 à 15 minutes et utilise une cinquantaine d'appels à l'API :
+**Tests rapides.** Environ une minute, sans Docker ni Internet après l'installation. Il faut Python 3.10 à 3.12 et Java 17. GitHub les lance à chaque envoi de code.
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Ils vérifient le tri des avions, les conversions d'unités, la détection des atterrissages, et qu'un lot rejoué après une panne ne crée pas de doublon dans les prédictions.
+
+**Test de bout en bout.** Toute la plateforme doit être lancée. Le test dure 10 à 15 minutes et utilise une cinquantaine d'appels à l'API :
 
 ```
 python tests/e2e.py
@@ -524,7 +541,7 @@ Il suit de vrais avions et un faux agent, de la source jusqu'aux écrans. Au der
 | `spark/` | Bronze, Silver, Gold, qualité, modèle, RGPD, catalogue |
 | `dags/` | Les tâches Airflow et leur ordre (un « DAG ») |
 | `superset/`, `grafana/`, `site/` | Les écrans |
-| `tests/` | Test de bout en bout |
+| `tests/` | Tests rapides et test de bout en bout |
 | `docs/` | Images de ce README |
 | `presentation/` | Présentation interactive et vidéo |
 | `livrables/` | Rapport, diapositives et fiche de proposition |
